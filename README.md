@@ -94,7 +94,15 @@ Production administrator permissions are granted and revoked through a trusted c
 
 ## Verification
 
-Run the complete gate before submitting a change:
+Enable the pre-push hook once per clone:
+
+```bash
+git config --local core.hooksPath .githooks
+```
+
+The hook runs `bin/ci` in a temporary copy of each distinct commit tip being pushed. If a check fails, Git cancels the push. Keep Docker running and the full CI prerequisites available when pushing.
+
+Run the same checks manually from your working tree:
 
 ```bash
 bin/ci
