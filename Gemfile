@@ -84,6 +84,6 @@ end
 
 gem "tailwindcss-rails", "~> 4.6"
 
-gem "meta-tags", "~> 2.23"
+gem "meta-tags", "~> 2.25"
 
 gem "ruby-vips", "~> 2.3"
