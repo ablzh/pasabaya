@@ -106,4 +106,23 @@ class Settings::ProfilesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Newname", @user.first_name
     assert_equal "http://legacy.facebook.com/outdated:8080", @user.facebook_profile_url
   end
+
+  test "validates changed names while allowing edits to a profile with a legacy name" do
+    legacy_name = "legacy.example.test"
+    @user.update_columns(first_name: legacy_name)
+
+    assert_no_changes -> { @user.reload.last_name } do
+      patch settings_profile_path, params: { user: { first_name: legacy_name, last_name: "promo.example.test" } }
+    end
+    assert_response :unprocessable_content
+    assert_select "#user_last_name[aria-invalid='true']"
+    assert_select "#user_first_name[aria-invalid='true']", count: 0
+
+    patch settings_profile_path, params: { user: { first_name: legacy_name, last_name: "O’Connor Jr." } }
+
+    assert_redirected_to settings_profile_path
+    @user.reload
+    assert_equal legacy_name, @user.first_name
+    assert_equal "O’Connor Jr.", @user.last_name
+  end
 end

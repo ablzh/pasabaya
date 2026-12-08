@@ -153,6 +153,26 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#user_facebook_profile_url_error", text: /\S/
   end
 
+  test "signup rejects invalid names and accepts corrected international names with the same link" do
+    token = registration_token
+    invalid_names = [ "https://promo.example.test", "promo.example.test", "Promo\nLink", "Promo\tLink", "<Promo>", "A" * 81 ]
+
+    invalid_names.each do |name|
+      assert_no_difference "User.count" do
+        post complete_registration_path, params: { token: token, user: registration_attributes.merge(first_name: name) }
+      end
+      assert_response :unprocessable_content
+      assert_select "#user_first_name[aria-invalid='true']"
+    end
+
+    names = { first_name: "Mari\u0301a-José", last_name: "J.R. De la Cruz O’Connor Jr." }
+    assert_difference "User.count" do
+      post complete_registration_path, params: { token: token, user: registration_attributes.merge(names) }
+    end
+    assert_redirected_to root_path
+    assert_equal names.stringify_keys, User.find_by!(email_address: "liza@example.test").attributes.slice("first_name", "last_name")
+  end
+
   test "successful registration records server time and policy version despite forged values" do
     travel_to Time.zone.local(2026, 10, 23, 12, 0) do
       post complete_registration_path, params: { token: registration_token, user: registration_attributes.merge(

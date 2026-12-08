@@ -1,6 +1,10 @@
 class User < ApplicationRecord
   REGISTRATION_POLICY_VERSION = "2026-10-23".freeze
 
+  # Periods end an abbreviation or separate initials, which excludes bare domains.
+  NAME_WORD = /(?:\p{L}\p{M}*\.)+|\p{L}[\p{L}\p{M}\p{Pd}'’]*\.?/
+  NAME_FORMAT = /\A\p{Zs}*#{NAME_WORD}(?:\p{Zs}+#{NAME_WORD})*\p{Zs}*\z/
+
   attr_accessor :registration_acceptance
 
   validate :registration_attestation, on: :registration
@@ -93,6 +97,10 @@ class User < ApplicationRecord
   # Ensure names are always provided and not blank
   validates :first_name, presence: true
   validates :last_name, presence: true
+  with_options on: %i[registration profile_update], length: { maximum: 80 }, format: { with: NAME_FORMAT }, allow_blank: true do |name|
+    name.validates :first_name, if: :will_save_change_to_first_name?
+    name.validates :last_name, if: :will_save_change_to_last_name?
+  end
 
   normalizes :facebook_profile_url, with: ->(url) { url.to_s.strip.presence }
 

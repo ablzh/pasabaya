@@ -5,7 +5,8 @@ class Settings::ProfilesController < Settings::BaseController
 
   def update
     @user = Current.user
-    if @user.update(profile_params)
+    @user.assign_attributes(profile_params)
+    if @user.save(context: :profile_update)
       redirect_to settings_profile_path, notice: "Profile updated successfully.", status: :see_other
     else
       # Discard only the rejected upload so rendering and retrying keep the saved avatar.
