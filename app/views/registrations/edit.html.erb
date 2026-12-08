@@ -1,5 +1,4 @@
 <% turbo_exempts_page_from_cache %>
-<% set_meta_tags og: { url: complete_registration_url } %>
 
 <div class="mx-auto md:w-2/3 w-full">
   <h1 class="font-bold text-4xl text-neutral-900 dark:text-white mb-8 text-center">Finish Signing Up</h1>
@@ -74,20 +73,20 @@
         <%= form.check_box :registration_acceptance, required: true, class: "mt-1 rounded border-neutral-300 text-blue-600 focus:ring-blue-500", **field.input_attributes %>
         <%= form.label :registration_acceptance, class: "text-sm text-neutral-700 dark:text-neutral-300" do %>
           I confirm that I am at least 18 years old and agree to the
-          <%= link_to "Terms of Service", terms_path, class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>
+          <%= link_to "Terms of Service", terms_path, id: "registration_terms_link", class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>
           and
-          <%= link_to "Privacy Policy", privacy_path, class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>
+          <%= link_to "Privacy Policy", privacy_path, id: "registration_privacy_link", class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>
         <% end %>
       </div>
       <% end %>
 
       <div class="pt-4">
-        <%= render Buttons::Component.new(text: "Create Account & Log In", type: "submit", size: :lg, full_width: true) %>
+        <%= render Buttons::Component.new(text: "Create Account & Log In", id: "registration_submit", type: "submit", size: :lg, full_width: true) %>
       </div>
     <% end %>
   <% end %>
 
   <p class="text-center text-sm text-neutral-500 dark:text-neutral-400 mt-6">
-    <%= link_to "Use a different email address", sign_up_path, class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>
+    <%= link_to "Use a different email address", sign_up_path, id: "registration_change_email", class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>
   </p>
 </div>

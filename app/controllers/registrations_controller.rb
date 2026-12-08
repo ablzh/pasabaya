@@ -58,6 +58,7 @@ class RegistrationsController < ApplicationController
   def read_registration_token
     no_store
     response.headers["Referrer-Policy"] = "no-referrer"
+    set_meta_tags og: { url: complete_registration_url }
     @registration_token = params[:token]
     invalid_registration_link unless @registration_token.is_a?(String)
   end
