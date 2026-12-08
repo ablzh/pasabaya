@@ -7,13 +7,19 @@ class UserMailerTest < ActionMailer::TestCase
     @driver = users(:one)
   end
 
-  test "welcome guides new members to search offers and profile settings in both formats" do
+  test "welcome guides new members without including their submitted name" do
+    untrusted_text = "Claim a prize"
+    untrusted_url = "https://promo.example.test"
+    @driver.first_name = "#{untrusted_text} #{untrusted_url}"
     mail = UserMailer.welcome(@driver)
 
     assert_equal [ @driver.email_address ], mail.to
-    [ mail.html_part, mail.text_part ].each do |part|
-      body = part.body.decoded
-      assert_includes body, @driver.first_name
+    bodies = [ mail.html_part.body.decoded, mail.text_part.body.decoded ]
+    [ mail.subject, *bodies ].each do |content|
+      assert_not_includes content, untrusted_text
+      assert_not_includes content, untrusted_url
+    end
+    bodies.each do |body|
       assert_includes body, ride_posts_url(**UserMailer.default_url_options)
       assert_includes body, new_ride_post_url(**UserMailer.default_url_options)
       assert_includes body, settings_profile_url(**UserMailer.default_url_options)

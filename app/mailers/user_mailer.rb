@@ -3,8 +3,7 @@ class UserMailer < ApplicationMailer
   FACEBOOK_PAGE_URL = "https://www.facebook.com/people/Pasabayaapp-Carpooling-for-the-Community/61589209230043/".freeze
 
   def welcome(user)
-    @user = user
-    mail(to: @user.email_address, subject: "Welcome to Pasabaya.app! Let's beat the traffic together")
+    mail(to: user.email_address, subject: "Welcome to Pasabaya.app! Let's beat the traffic together")
   end
 
   def email_confirmation
