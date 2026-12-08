@@ -1,89 +1,151 @@
 require "test_helper"
 
 class RegistrationsControllerTest < ActionDispatch::IntegrationTest
-  test "should get signup page for guest" do
-    get sign_up_url
+  test "signup asks for email before collecting account details" do
+    get sign_up_path
+
     assert_response :success
+    assert_select "input[type='email'][name='user[email_address]'][required]"
+    assert_select "input[name='user[first_name]'], input[type='password']", count: 0
+  end
+
+  test "requesting a signup link sends neutral mail without creating an account or session" do
+    promo_text = "Claim a prize"
+    promo_url = "https://promo.example.test"
+    emails = capture_emails do
+      assert_no_difference [ "User.count", "Session.count" ] do
+        post sign_up_path, params: { user: registration_attributes.merge(
+          email_address: " SIGNUP@EXAMPLE.TEST ", first_name: "#{promo_text} #{promo_url}"
+        ) }
+      end
+    end
+
+    assert_redirected_to sign_up_path
+    assert_equal 1, emails.size
+    mail = emails.sole
+    assert_equal [ "signup@example.test" ], mail.to
+    html = mail.html_part.body.decoded
+    plain = mail.text_part.body.decoded
+    [ mail.subject, html, plain ].each do |content|
+      assert_not_includes content, promo_text
+      assert_not_includes content, promo_url
+    end
+    link = Nokogiri::HTML(html).at_css("a")["href"]
+    assert_includes plain, link
+    assert_equal UserMailer.default_url_options.fetch(:host), URI.parse(link).host
+
+    assert_no_difference [ "User.count", "Session.count" ] do
+      get link
+    end
+    assert_response :success
+    assert_includes response.headers["Cache-Control"], "no-store"
+    assert_equal "no-referrer", response.headers["Referrer-Policy"]
+    assert_select "meta[name='turbo-cache-control'][content='no-cache']"
+    assert_select "meta[property='og:url'][content=?]", complete_registration_url
     assert_select "input[type='checkbox'][name='user[registration_acceptance]'][required]"
     assert_select "label[for='user_registration_acceptance']", text: /18/
     assert_select "label a[href=?]", terms_path
     assert_select "label a[href=?]", privacy_path
+    assert_select "input[name='user[email_address]']", count: 0
+    assert_includes response.body, "signup@example.test"
+  end
+
+  test "signup responds the same way for a new and a registered email address" do
+    post sign_up_path, params: { user: { email_address: "new@example.test" } }
+    assert_redirected_to sign_up_path
+    notice = flash[:notice]
+
+    assert_no_difference "RegistrationRequest.count" do
+      assert_no_enqueued_emails do
+        post sign_up_path, params: { user: { email_address: " #{users(:one).email_address.upcase} " } }
+      end
+    end
+
+    assert_redirected_to sign_up_path
+    assert_equal notice, flash[:notice]
+  end
+
+  test "invalid or reserved addresses cannot be sent a signup link" do
+    [ "invalid-email", "reserved@deleted.pasabaya.app" ].each do |email|
+      assert_no_difference "RegistrationRequest.count" do
+        assert_no_enqueued_emails do
+          post sign_up_path, params: { user: { email_address: email } }
+        end
+      end
+
+      assert_response :unprocessable_content
+      assert_select "#user_email_address[aria-invalid='true']"
+    end
   end
 
   test "registration rejects missing or false age and policy acceptance and preserves input" do
+    token = registration_token
     [ nil, "0", "false" ].each do |acceptance|
-      attributes = {
-        first_name: "Liza", last_name: "Soberano", email_address: "attestation@example.com",
-        password: "password123", password_confirmation: "password123"
-      }
-      attributes[:registration_acceptance] = acceptance unless acceptance.nil?
+      attributes = registration_attributes.merge(registration_acceptance: acceptance).compact
 
-      assert_no_difference("User.count") do
-        post sign_up_url, params: { user: attributes }
+      assert_no_difference [ "User.count", "Session.count" ] do
+        post complete_registration_path, params: { token: token, user: attributes }
       end
 
       assert_response :unprocessable_content
       assert_select "#user_registration_acceptance_error", text: /\S/
       assert_select "a[href='#user_registration_acceptance']"
       assert_select "input[name='user[first_name]'][value='Liza']"
-      assert_select "input[name='user[email_address]'][value='attestation@example.com']"
+      assert_select "input[name='token'][value=?]", token
     end
+
+    assert_difference "User.count" do
+      post complete_registration_path, params: { token: token, user: registration_attributes }
+    end
+    assert_redirected_to root_path
   end
 
-  test "should create user, log them in, and enqueue welcome email" do
-    assert_difference("User.count", 1) do
+  test "completing signup uses the confirmed address, starts a session, and consumes the link" do
+    email = "liza@example.test"
+    token = registration_token(email)
+    other_token = registration_token(email)
+    attributes = registration_attributes.merge(email_address: "other@example.test", facebook_profile_url: "https://facebook.com/liza")
+
+    assert_difference [ "User.count", "Session.count" ], 1 do
       assert_enqueued_emails 1 do
-        post sign_up_url, params: {
-          user: {
-            first_name: "Liza",
-            last_name: "Soberano",
-            email_address: "liza@example.com",
-            facebook_profile_url: "https://facebook.com/liza",
-            password: "password123",
-            password_confirmation: "password123",
-            registration_acceptance: "1"
-          }
-        }
+        post complete_registration_path, params: { token: token, user: attributes }
       end
     end
+    assert_redirected_to root_path
+    user = User.find_by!(email_address: email)
+    assert_equal "https://facebook.com/liza", user.facebook_profile_url
+    assert_not User.exists?(email_address: "other@example.test")
+    assert user.sessions.exists?
 
-    assert_redirected_to root_url
-    assert_predicate flash[:notice], :present?
+    open_session do |guest|
+      [ token, other_token ].each do |used_token|
+        assert_no_difference [ "User.count", "Session.count" ] do
+          guest.post complete_registration_path, params: { token: used_token, user: registration_attributes }
+        end
+        guest.assert_redirected_to sign_up_path
+      end
+    end
   end
 
-  test "should create user without facebook_profile_url" do
-    assert_difference("User.count", 1) do
-      post sign_up_url, params: {
-        user: {
-          first_name: "Bea",
-          last_name: "Alonzo",
-          email_address: "bea@example.com",
-          facebook_profile_url: "",
-          password: "password123",
-          password_confirmation: "password123",
-          registration_acceptance: "1"
-        }
-      }
+  test "incomplete, invalid, or expired proof cannot be used to create an account" do
+    token = registration_token
+    travel RegistrationRequest::LINK_LIFETIME + 1.second do
+      [ nil, "invalid-token", token ].each do |expired_or_invalid_token|
+        assert_no_difference [ "User.count", "Session.count" ] do
+          assert_no_enqueued_emails do
+            post complete_registration_path, params: { token: expired_or_invalid_token, user: registration_attributes }
+          end
+        end
+        assert_redirected_to sign_up_path
+      end
     end
-
-    assert_redirected_to root_url
-    user = User.find_by(email_address: "bea@example.com")
-    assert_nil user.facebook_profile_url
   end
 
   test "should reject signup with unsafe facebook_profile_url" do
-    assert_no_difference("User.count") do
-      post sign_up_url, params: {
-        user: {
-          first_name: "Bea",
-          last_name: "Alonzo",
-          email_address: "bea_unsafe@example.com",
-          facebook_profile_url: "http://evil.com/phishing",
-          password: "password123",
-          password_confirmation: "password123",
-          registration_acceptance: "1"
-        }
-      }
+    assert_no_difference "User.count" do
+      post complete_registration_path, params: { token: registration_token, user: registration_attributes.merge(
+        facebook_profile_url: "http://untrusted.example.test/profile"
+      ) }
     end
 
     assert_response :unprocessable_content
@@ -91,31 +153,15 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#user_facebook_profile_url_error", text: /\S/
   end
 
-  test "should not create user and render errors on validation failure" do
-    assert_no_difference("User.count") do
-      post sign_up_url, params: {
-        user: {
-          first_name: "",
-          email_address: "invalid-email",
-          password: "foo",
-          password_confirmation: "bar"
-        }
-      }
-    end
-
-    assert_response :unprocessable_content
-  end
-
   test "successful registration records server time and policy version despite forged values" do
     travel_to Time.zone.local(2026, 10, 23, 12, 0) do
-      post sign_up_url, params: { user: {
-        first_name: "Liza", last_name: "Soberano", email_address: "recorded@example.com",
-        password: "password123", password_confirmation: "password123", registration_acceptance: "1",
-        registration_accepted_at: "1990-01-01", registration_policy_version: "forged"
-      } }
+      post complete_registration_path, params: { token: registration_token, user: registration_attributes.merge(
+        facebook_profile_url: "", registration_accepted_at: "1990-01-01", registration_policy_version: "forged"
+      ) }
 
-      assert_redirected_to root_url
-      user = User.find_by!(email_address: "recorded@example.com")
+      assert_redirected_to root_path
+      user = User.find_by!(email_address: "liza@example.test")
+      assert_nil user.facebook_profile_url
       assert_equal Time.current, user.registration_accepted_at
       assert_equal "2026-10-23", user.registration_policy_version
     end
@@ -124,8 +170,21 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
   test "should redirect already logged in user trying to signup" do
     sign_in_as(users(:one))
 
-    get sign_up_url
-    assert_redirected_to root_url
+    get sign_up_path
+    assert_redirected_to root_path
     assert_predicate flash[:alert], :present?
+  end
+
+  private
+
+  def registration_token(email = "liza@example.test")
+    RegistrationRequest.create!(email_address: email).generate_token_for(:registration)
+  end
+
+  def registration_attributes
+    {
+      first_name: "Liza", last_name: "Soberano", password: "password123", password_confirmation: "password123",
+      registration_acceptance: "1"
+    }
   end
 end

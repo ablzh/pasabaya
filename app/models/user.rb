@@ -86,6 +86,10 @@ class User < ApplicationRecord
   validates :email_address, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
   validate :reject_reserved_internal_domains, on: :create
 
+  def self.reserved_email_address?(email_address)
+    email_address.to_s.downcase.end_with?("@deleted.pasabaya.app")
+  end
+
   # Ensure names are always provided and not blank
   validates :first_name, presence: true
   validates :last_name, presence: true
@@ -213,9 +217,7 @@ class User < ApplicationRecord
   end
 
   def reject_reserved_internal_domains
-    return if email_address.blank?
-
-    if email_address.downcase.end_with?("@deleted.pasabaya.app")
+    if self.class.reserved_email_address?(email_address)
       errors.add(:email_address, :reserved_email, message: "is reserved and cannot be registered")
     end
   end

@@ -6,6 +6,15 @@ class UserMailer < ApplicationMailer
     mail(to: user.email_address, subject: "Welcome to Pasabaya.app! Let's beat the traffic together")
   end
 
+  def registration_link(request_id)
+    registration = RegistrationRequest.pending.find_by(id: request_id)
+    return unless registration
+    return if User.exists?(email_address: registration.email_address)
+
+    @registration_url = complete_registration_url(token: registration.generate_token_for(:registration))
+    mail(to: registration.email_address, subject: "Confirm your email to sign up for Pasabaya")
+  end
+
   def email_confirmation
     @user = params[:user]
     @token = @user.generate_token_for(:email_confirmation)

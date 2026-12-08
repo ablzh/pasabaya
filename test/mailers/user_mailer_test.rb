@@ -63,4 +63,20 @@ class UserMailerTest < ActionMailer::TestCase
       UserMailer.with(user_id: -1).community_survey.deliver_now
     end
   end
+
+  test "expired signup requests are neither mailed nor retained by the cleanup" do
+    request = RegistrationRequest.create!(email_address: "expired@example.test")
+    UserMailer.registration_link(request.id).deliver_later
+
+    travel RegistrationRequest::LINK_LIFETIME + 1.second do
+      assert_no_emails do
+        perform_enqueued_jobs
+      end
+
+      fresh_request = RegistrationRequest.create!(email_address: "fresh@example.test")
+      RegistrationRequest.purge_expired!
+      assert_not RegistrationRequest.exists?(request.id)
+      assert RegistrationRequest.exists?(fresh_request.id)
+    end
+  end
 end

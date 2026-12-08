@@ -2,22 +2,32 @@ require "application_system_test_case"
 require_relative "../test_helpers/rate_limit_test_helper"
 
 class AbuseProtectionSystemTest < ApplicationSystemTestCase
+  include ActionMailer::TestHelper
   include RateLimitTestHelper
 
-  test "signup honeypot is hidden and an immediate Turbo submission succeeds" do
+  test "signup completes through a link from email after an immediate Turbo submission" do
+    email = "browser-signup@example.test"
     visit sign_up_path
     assert_selector "input[name='user[contact_reference]']", visible: :hidden
+    fill_in "Email Address", with: email
+    emails = capture_emails do
+      click_button "Send sign-up link"
+      assert_text "Check your inbox and spam folder."
+    end
+    assert_not User.exists?(email_address: email)
+
+    link = Nokogiri::HTML(emails.sole.html_part.body.decoded).at_css("a")["href"]
+    visit URI.parse(link).request_uri
+
     fill_in "First Name", with: "Browser"
     fill_in "Last Name", with: "Passenger"
-    fill_in "Email Address", with: "browser-signup@example.test"
     fill_in "user_password", with: "password123"
     fill_in "Confirm Password", with: "password123"
     check "user_registration_acceptance"
     click_button "Create Account & Log In"
 
-    assert_current_path root_path
-    assert_text "Your account was successfully created."
-    assert User.exists?(email_address: "browser-signup@example.test")
+    assert_signed_in
+    assert User.exists?(email_address: email)
   end
 
   test "chat throttling shows a persistent warning and preserves the unsent draft" do

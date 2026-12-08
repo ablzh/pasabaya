@@ -65,13 +65,19 @@ keyboard navigation, and assistive technology. Timing and spinner checks are
 disabled so autofill and Turbo-restored forms remain usable. No interactive
 CAPTCHA provider is configured.
 
+The registration form sends a neutral email with a one-time link. The link opens
+the account form and expires 30 minutes after the request. Successful submission
+creates the account and consumes outstanding links for that address in the same
+transaction. The recurring cleanup removes expired registration requests every
+15 minutes.
+
 Rack::Attack and Rails controller limits use the application cache, which is
 shared Solid Cache in production. Recipient keys use a SHA-256 digest of the
 trimmed, lowercase email address; raw addresses are not counter keys.
 
 | Operation | Limits |
 | --- | --- |
-| Registration | 5 attempts/minute and 20/hour per IP |
+| Registration email requests | 5 attempts/minute and 20/hour per IP |
 | Login | Rack::Attack: 5 attempts/20 seconds per IP and normalized email; Rails: 10/3 minutes per IP |
 | Password reset | 10 attempts/3 minutes per IP; 1/minute and 5/hour per recipient |
 | Membership verification email | 5 attempts/10 minutes per account; 1/minute and 5/hour per recipient |
@@ -101,8 +107,7 @@ Use `bin/kamal logs` and the configured log collection to compare event counts b
 operation or limiter. Treat these initial thresholds as a policy to tune against
 actual usage, especially registration from shared university or office IPs. Verify
 trusted client IP handling and origin restrictions before relying on IP quotas
-behind Cloudflare. Honeypots and rate limits do not establish email ownership;
-registration's existing immediate sign-in behavior is unchanged.
+behind Cloudflare.
 
 ## Deployment and rollback
 
@@ -127,6 +132,8 @@ working tree or credentials to the builder and is part of `bin/ci`.
 5. Check `/up`, sign-in, an authorized listing, and background delivery. `/up`
    confirms Rails boot health; it does not prove backups, queue processing, or
    outgoing email are healthy.
+6. Request a signup link using an inbox you control. Open the link, complete the
+   form, and verify that signing in works and the link cannot be reused.
 
 Use `bin/kamal logs` to inspect application failures. Roll back with
 `bin/kamal rollback <previous-version>` only after confirming the previous image

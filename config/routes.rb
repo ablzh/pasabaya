@@ -70,6 +70,8 @@ Rails.application.routes.draw do
 
   get "sign_up", to: "registrations#new"
   post "sign_up", to: "registrations#create"
+  get "sign_up/complete", to: "registrations#edit", as: :complete_registration
+  post "sign_up/complete", to: "registrations#complete"
 
   get "up" => "rails/health#show", as: :rails_health_check
 

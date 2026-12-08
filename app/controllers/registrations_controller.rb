@@ -1,28 +1,42 @@
 class RegistrationsController < ApplicationController
-  allow_unauthenticated_access only: %i[ new create ]
-  before_action :redirect_if_authenticated, only: %i[ new create ]
-  before_action :registration_params, only: :create
+  allow_unauthenticated_access only: %i[ new create edit complete ]
+  before_action :redirect_if_authenticated, only: %i[ new create edit complete ]
+  before_action :build_registration_request, only: :create
   invisible_captcha only: :create, honeypot: :contact_reference, scope: :user
+  before_action :read_registration_token, only: %i[ edit complete ]
 
   def new
-    @user = User.new
+    @registration_request = RegistrationRequest.new
   end
 
   def create
-    @user = User.new(registration_params)
-    @user.registration_accepted_at = Time.current
-    @user.registration_policy_version = User::REGISTRATION_POLICY_VERSION
-    if @user.save(context: :registration)
-      # Log the user in immediately after creating their account
-      unless start_new_session_for @user
-        redirect_to new_session_path, alert: "This account has been deleted.", status: :see_other
-        return
-      end
-      UserMailer.welcome(@user).deliver_later
-      redirect_to root_path, notice: "Welcome to Pasabaya! Your account was successfully created.", status: :see_other
-    else
-      render :new, status: :unprocessable_content
+    unless User.exists?(email_address: @registration_request.email_address)
+      return render :new, status: :unprocessable_content unless @registration_request.save
+
+      UserMailer.registration_link(@registration_request.id).deliver_later
     end
+
+    redirect_to sign_up_path, notice: "If this address is available, we'll email you a link to finish signing up. Check your inbox and spam folder.", status: :see_other
+  end
+
+  def edit
+    registration = RegistrationRequest.pending.find_by_token_for(:registration, @registration_token)
+    return invalid_registration_link unless registration
+
+    @user = User.new(email_address: registration.email_address)
+  end
+
+  def complete
+    @user = Registrations::CompleteService.call(token: @registration_token, attributes: registration_params)
+    return invalid_registration_link unless @user
+    return render :edit, status: :unprocessable_content unless @user.persisted?
+
+    unless start_new_session_for(@user)
+      return redirect_to new_session_path, alert: "This account has been deleted.", status: :see_other
+    end
+
+    UserMailer.welcome(@user).deliver_later
+    redirect_to root_path, notice: "Welcome to Pasabaya! Your account was successfully created.", status: :see_other
   end
 
   private
@@ -34,6 +48,21 @@ class RegistrationsController < ApplicationController
   end
 
   def registration_params
-    params.expect(user: [ :first_name, :last_name, :facebook_profile_url, :email_address, :password, :password_confirmation, :registration_acceptance ])
+    params.expect(user: [ :first_name, :last_name, :facebook_profile_url, :password, :password_confirmation, :registration_acceptance ])
+  end
+
+  def build_registration_request
+    @registration_request = RegistrationRequest.new(params.expect(user: [ :email_address ]))
+  end
+
+  def read_registration_token
+    no_store
+    response.headers["Referrer-Policy"] = "no-referrer"
+    @registration_token = params[:token]
+    invalid_registration_link unless @registration_token.is_a?(String)
+  end
+
+  def invalid_registration_link
+    redirect_to sign_up_path, alert: "This sign-up link is invalid, expired, or already used. Request a new link or sign in.", status: :see_other
   end
 end

@@ -4,11 +4,11 @@ require_relative "../test_helpers/rate_limit_test_helper"
 class AbuseProtectionTest < ActionDispatch::IntegrationTest
   include RateLimitTestHelper
 
-  test "registration honeypot blocks account creation and welcome mail" do
+  test "registration honeypot blocks a signup link and email" do
     get sign_up_path
     assert_select "input[name='user[contact_reference]'][autocomplete='off'][tabindex='-1']"
 
-    assert_no_difference "User.count" do
+    assert_no_difference [ "User.count", "RegistrationRequest.count" ] do
       assert_no_enqueued_emails do
         post sign_up_path, params: { user: registration_attributes.merge(contact_reference: "Bot-filled field") }
       end
@@ -17,18 +17,8 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
     assert_empty response.body
   end
 
-  test "registration accepts an immediately submitted legitimate form" do
-    get sign_up_path
-    assert_difference "User.count" do
-      assert_enqueued_emails 1 do
-        post sign_up_path, params: { user: registration_attributes.merge(contact_reference: "") }
-      end
-    end
-    assert_redirected_to root_path
-  end
-
   test "malformed registration parameters are rejected before the honeypot reads them" do
-    assert_no_difference "User.count" do
+    assert_no_difference "RegistrationRequest.count" do
       post sign_up_path, params: { user: "invalid" }
     end
     assert_response :bad_request
@@ -43,10 +33,41 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
           travel 61.seconds
         end
 
-        assert_no_difference "User.count" do
-          post sign_up_path, params: { user: registration_attributes }
+        assert_no_difference "RegistrationRequest.count" do
+          assert_no_enqueued_emails do
+            post sign_up_path, params: { user: registration_attributes }
+          end
         end
         assert_response :too_many_requests
+      end
+    end
+  end
+
+  test "signup minute limit shares a client IP across request formats behind a proxy" do
+    proxy_env = { "REMOTE_ADDR" => "10.0.0.1", "HTTP_X_FORWARDED_FOR" => "198.51.100.1" }
+
+    with_rate_limit_cache do
+      travel_to Time.zone.local(2026, 10, 5, 12) do
+        5.times do
+          post sign_up_path, params: { user: registration_attributes.merge(contact_reference: "Bot") }, env: proxy_env
+          assert_response :success
+        end
+
+        assert_no_enqueued_emails do
+          post sign_up_path(format: :html), params: { user: registration_attributes }, env: proxy_env
+        end
+        assert_response :too_many_requests
+
+        assert_enqueued_emails 1 do
+          post sign_up_path, params: { user: registration_attributes }, env: proxy_env.merge("HTTP_X_FORWARDED_FOR" => "198.51.100.2")
+        end
+        assert_redirected_to sign_up_path
+
+        travel 61.seconds
+        assert_enqueued_emails 1 do
+          post sign_up_path, params: { user: registration_attributes }, env: proxy_env
+        end
+        assert_redirected_to sign_up_path
       end
     end
   end
@@ -239,9 +260,6 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
   private
 
   def registration_attributes
-    {
-      first_name: "Test", last_name: "Passenger", email_address: "new-person@example.test",
-      password: "password123", password_confirmation: "password123", registration_acceptance: "1"
-    }
+    { email_address: "new-person@example.test" }
   end
 end

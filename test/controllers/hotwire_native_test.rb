@@ -12,7 +12,7 @@ class HotwireNativeTest < ActionDispatch::IntegrationTest
       config = response.parsed_body
       assert_equal %w[/rides /trips /communities /settings/profile], config["settings"]["tabs"].pluck("path")
 
-      %w[/session/new /sign_up /passwords/new /passwords/token/edit /rides/new?community_id=1 /rides/1-manila-to-makati/edit /rides/1/reviews/new].each do |path|
+      %w[/session/new /sign_up /sign_up/complete?token=example /passwords/new /passwords/token/edit /rides/new?community_id=1 /rides/1-manila-to-makati/edit /rides/1/reviews/new].each do |path|
         properties = properties_for(config, path)
         assert_equal "modal", properties["context"], path
         assert_equal false, properties["pull_to_refresh_enabled"]

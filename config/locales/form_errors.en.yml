@@ -43,6 +43,11 @@ en:
       not_an_integer: Enter a whole number for %{field}.
       decision_failed: "%{detail}"
     models:
+      registration_request:
+        email_address:
+          blank: Enter an email address.
+          invalid: Enter a valid email address.
+          reserved_email: Use a different email address.
       user:
         facebook_profile_url:
           facebook_url: Enter an HTTPS link to your Facebook profile.
