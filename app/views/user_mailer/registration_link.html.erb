@@ -1,4 +1,9 @@
-<p>Confirm your email address to create a Pasabaya account.</p>
-<p><%= link_to "Finish signing up", @registration_url %></p>
-<p>This link expires 30 minutes after it was requested.</p>
-<p>If you didn’t request it, you can ignore this email.</p>
+<p class="greeting">Confirm your email address to create a Pasabaya account.</p>
+
+<p style="margin: 0 0 24px;">
+  <%= link_to "Finish signing up", @registration_url,
+      style: "display: inline-block; padding: 10px 20px; border-radius: 8px; background-color: #4f46e5; color: #ffffff; font-weight: 600; text-decoration: none;" %>
+</p>
+
+<p class="card-text">This link expires 30 minutes after it was requested.</p>
+<p class="card-text" style="margin-bottom: 0;">If you didn’t request it, you can ignore this email.</p>

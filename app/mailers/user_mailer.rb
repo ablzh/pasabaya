@@ -3,7 +3,10 @@ class UserMailer < ApplicationMailer
   FACEBOOK_PAGE_URL = "https://www.facebook.com/people/Pasabayaapp-Carpooling-for-the-Community/61589209230043/".freeze
 
   def welcome(user)
-    mail(to: user.email_address, subject: "Welcome to Pasabaya.app! Let's beat the traffic together")
+    mail(to: user.email_address, subject: "Welcome to Pasabaya.app! Let's beat the traffic together") do |format|
+      format.text
+      format.html { render layout: "branded_mailer" }
+    end
   end
 
   def registration_link(request_id)
@@ -12,7 +15,10 @@ class UserMailer < ApplicationMailer
     return if User.exists?(email_address: registration.email_address)
 
     @registration_url = complete_registration_url(token: registration.generate_token_for(:registration))
-    mail(to: registration.email_address, subject: "Confirm your email to sign up for Pasabaya")
+    mail(to: registration.email_address, subject: "Confirm your email to sign up for Pasabaya") do |format|
+      format.text
+      format.html { render layout: "branded_mailer" }
+    end
   end
 
   def email_confirmation

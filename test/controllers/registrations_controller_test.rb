@@ -30,7 +30,9 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
       assert_not_includes content, promo_text
       assert_not_includes content, promo_url
     end
-    link = Nokogiri::HTML(html).at_css("a")["href"]
+    action = Nokogiri::HTML(html).at_css("a")
+    assert_equal "Finish signing up", action.text
+    link = action["href"]
     assert_includes plain, link
     assert_equal UserMailer.default_url_options.fetch(:host), URI.parse(link).host
 
