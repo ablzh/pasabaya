@@ -25,9 +25,8 @@ module Registrations
         return :unavailable unless result.is_a?(Hash)
         return :unavailable if (Array(result["error-codes"]) & %w[invalid-input-secret missing-input-secret internal-error]).any?
         return :rejected unless result["success"] == true && expected_context?(result)
-        return :rejected unless test_keys? || consume(token)
 
-        :verified
+        test_keys? ? :verified : consume(token)
       rescue SocketError, IOError, SystemCallError, Timeout::Error, Net::ProtocolError, OpenSSL::SSL::SSLError, JSON::ParserError
         :unavailable
       end
@@ -55,7 +54,21 @@ module Registrations
 
       def consume(token)
         # Siteverify's replay detection can lag across Cloudflare data centers.
-        Rails.cache.write("turnstile/signup/#{Digest::SHA256.hexdigest(token)}", true, expires_in: 5.minutes, unless_exist: true)
+        cache = Rails.cache
+        key = "turnstile/signup/#{Digest::SHA256.hexdigest(token)}"
+        marker = SecureRandom.uuid
+        written = cache.write(key, marker, expires_in: 5.minutes, unless_exist: true)
+        return :unavailable if written.nil?
+        return :rejected unless written
+
+        # Solid Cache can report a failed conditional write as successful.
+        # Confirm the marker with a fresh local cache so it reads from the shared store.
+        stored_marker = if cache.respond_to?(:with_local_cache)
+          cache.with_local_cache { cache.read(key) }
+        else
+          cache.read(key)
+        end
+        stored_marker == marker ? :verified : :unavailable
       end
 
       def siteverify(token, secret)

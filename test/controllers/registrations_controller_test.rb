@@ -83,6 +83,32 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#registration_turnstile_error[role='alert']"
   end
 
+  test "production signup is unavailable when Solid Cache cannot persist the verification marker" do
+    cache = SolidCache::Store.new(error_handler: nil)
+    failed_write = ->(_key, &prepare_write) do
+      prepare_write.call(nil)
+      raise ActiveRecord::LockWaitTimeout
+    end
+
+    with_production_turnstile(cache: cache) do
+      with_turnstile_response({ "success" => true, "hostname" => "pasabaya.app", "action" => "signup" }) do
+        with_stubbed_method(SolidCache::Entry, :lock_and_write, failed_write) do
+          with_stubbed_method(SolidCache::Entry, :read, nil) do
+            cache.with_local_cache do
+              assert_no_difference "RegistrationRequest.count" do
+                assert_no_enqueued_jobs(only: RegistrationLinkDeliveryJob) do
+                  post sign_up_path, params: signup_params(email_address: "cache-outage@example.test")
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+
+    assert_response :service_unavailable
+  end
+
   test "production signup fails closed when the secret key is missing" do
     with_production_turnstile(secret_key: nil) do
       with_turnstile_response(->(*) { flunk "Missing credentials must not reach Siteverify" }) do
