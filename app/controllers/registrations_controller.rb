@@ -49,11 +49,17 @@ class RegistrationsController < ApplicationController
       return redirect_to new_session_path, alert: "This account has been deleted.", status: :see_other
     end
 
-    UserMailer.welcome(@user).deliver_later
+    enqueue_welcome_email(@user)
     redirect_to root_path, notice: "Welcome to Pasabaya! Your account was successfully created.", status: :see_other
   end
 
   private
+
+  def enqueue_welcome_email(user)
+    raise ActiveJob::EnqueueError unless UserMailer.welcome(user).deliver_later
+  rescue ActiveJob::EnqueueError, SolidQueue::Job::EnqueueError => error
+    Rails.logger.error("Welcome email enqueue failed user_id=#{user.id} error=#{error.class.name}")
+  end
 
   def redirect_if_authenticated
     if authenticated?

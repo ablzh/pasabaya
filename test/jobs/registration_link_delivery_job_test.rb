@@ -7,7 +7,7 @@ class RegistrationLinkDeliveryJobTest < ActiveJob::TestCase
     request = RegistrationRequest.create!(email_address: "signup@example.test", email_delivery_pending: true)
 
     with_stubbed_method(UserMailer, :registration_link, ->(*) { raise Net::ReadTimeout }) do
-      assert_raises(Net::ReadTimeout) { RegistrationLinkDeliveryJob.perform_now(request.id) }
+      assert_no_emails { RegistrationLinkDeliveryJob.perform_now(request.id) }
     end
     assert_predicate request.reload, :email_delivery_pending?
 

@@ -257,6 +257,22 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "completing signup succeeds when the welcome email cannot be queued" do
+    email = "welcome-queue-outage@example.test"
+    token = registration_token(email)
+
+    with_stubbed_method(UserMailer.delivery_job.queue_adapter, :enqueue, ->(*) { raise SolidQueue::Job::EnqueueError }) do
+      assert_no_enqueued_emails do
+        post complete_registration_path, params: { token: token, user: registration_attributes }
+      end
+    end
+
+    assert_redirected_to root_path
+    assert cookies[:session_id]
+    assert User.find_by!(email_address: email).sessions.exists?
+    assert_not RegistrationRequest.exists?(email_address: email)
+  end
+
   test "incomplete, invalid, or expired proof cannot be used to create an account" do
     token = registration_token
     travel RegistrationRequest::LINK_LIFETIME + 1.second do
