@@ -1,0 +1,17 @@
+<% turbo_exempts_page_from_cache %>
+
+<div id="registration_completion" class="mx-auto md:w-2/3 w-full">
+  <h1 class="font-bold text-4xl text-neutral-900 dark:text-white mb-8 text-center">Finish Signing Up</h1>
+
+  <%= render(Card::Component.new(rounded: :"3xl", padding: :lg)) do %>
+    <%= form_with url: open_registration_path, id: "registration_link_form", data: { controller: "registration-link" } do %>
+      <%= hidden_field_tag :token, nil, id: "registration_link_token", data: { registration_link_target: "token" } %>
+      <p id="registration_link_status" role="status" data-registration-link-target="status">Open the link from your sign-up email.</p>
+      <noscript><p>Enable JavaScript to open your sign-up link.</p></noscript>
+    <% end %>
+  <% end %>
+
+  <p class="text-center text-sm text-neutral-500 dark:text-neutral-400 mt-6">
+    <%= link_to "Request a new sign-up link", sign_up_path, id: "registration_request_new_link", class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>
+  </p>
+</div>

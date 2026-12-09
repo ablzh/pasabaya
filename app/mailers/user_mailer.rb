@@ -14,7 +14,7 @@ class UserMailer < ApplicationMailer
     return unless registration
     return if User.exists?(email_address: registration.email_address)
 
-    @registration_url = complete_registration_url(token: registration.generate_token_for(:registration))
+    @registration_url = complete_registration_url(anchor: registration.generate_token_for(:registration))
     mail(to: registration.email_address, subject: "Confirm your email to sign up for Pasabaya") do |format|
       format.text
       format.html { render layout: "branded_mailer" }

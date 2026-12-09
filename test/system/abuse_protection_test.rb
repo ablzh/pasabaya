@@ -9,7 +9,7 @@ class AbuseProtectionSystemTest < ApplicationSystemTestCase
 
   test "signup retries a rejected security check then completes through the email link" do
     email = "browser-signup@example.test"
-    responses = [ { "success" => false }, PASSING_RESPONSE ]
+    responses = [ { "success" => false }, PASSING_RESPONSE, PASSING_RESPONSE ]
 
     with_turnstile_widget do
       with_turnstile_response(->(token, _) { responses.shift if token == TURNSTILE_TOKEN }) do
@@ -22,19 +22,35 @@ class AbuseProtectionSystemTest < ApplicationSystemTestCase
         assert_field "Email Address", with: email
         assert_not RegistrationRequest.exists?(email_address: email)
 
+        fill_in "Email Address", with: "reserved@deleted.pasabaya.app"
+        click_button "Send sign-up link"
+        assert_selector "[data-form-errors-summary]:focus"
+        find("[data-form-errors-summary] a[href='#user_email_address']").click
+        assert_selector "#user_email_address:focus"
+
+        fill_in "Email Address", with: email
         emails = capture_emails do
-          click_button "Send sign-up link"
-          assert_text "Check your inbox and spam folder."
+          perform_enqueued_jobs(only: RegistrationLinkDeliveryJob) do
+            click_button "Send sign-up link"
+            assert_text "Check your inbox and spam folder."
+          end
         end
         assert_not User.exists?(email_address: email)
 
-        link = Nokogiri::HTML(emails.sole.html_part.body.decoded).at_css("a")["href"]
-        visit URI.parse(link).request_uri
+        mail = emails.sole
+        link = URI.parse(Nokogiri::HTML(mail.html_part.body.decoded).at_css("a")["href"])
+        visit "#{link.request_uri}##{link.fragment}"
 
         fill_in "First Name", with: "Browser"
         fill_in "Last Name", with: "Passenger"
         fill_in "user_password", with: "password123"
         fill_in "Confirm Password", with: "password123"
+
+        within_window(window_opened_by { click_link "Terms of Service" }) { assert_current_path terms_path }
+        within_window(window_opened_by { click_link "Privacy Policy" }) { assert_current_path privacy_path }
+        assert_field "First Name", with: "Browser"
+        assert_field "user_password", with: "password123"
+
         check "user_registration_acceptance"
         click_button "Create Account & Log In"
 

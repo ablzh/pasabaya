@@ -1,5 +1,5 @@
 class User < ApplicationRecord
-  REGISTRATION_POLICY_VERSION = "2026-10-23".freeze
+  REGISTRATION_POLICY_VERSION = "2026-12-09".freeze
 
   # Periods end an abbreviation or separate initials, which excludes bare domains.
   NAME_WORD = /(?:\p{L}\p{M}*\.)+|\p{L}[\p{L}\p{M}\p{Pd}'’]*\.?/

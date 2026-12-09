@@ -13,6 +13,9 @@ production:
   purge_expired_registration_requests:
     command: "RegistrationRequest.purge_expired!"
     schedule: every 15 minutes
+  retry_registration_link_delivery:
+    command: "RegistrationRequest.awaiting_email_delivery.find_each(&:enqueue_email_delivery)"
+    schedule: every minute
   recover_ride_post_dispatches:
     class: RidePostDispatchRecoveryJob
     schedule: every 5 minutes

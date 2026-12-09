@@ -71,11 +71,18 @@ Production requires a successful Siteverify response for `pasabaya.app` and the
 immediate reuse of a verified token while Cloudflare's redemption state
 propagates. Development and tests use Cloudflare's public test keys.
 
-The registration form sends a neutral email with a one-time link. The link opens
-the account form and expires 30 minutes after the request. Successful submission
-creates the account and consumes outstanding links for that address in the same
-transaction. The recurring cleanup removes expired registration requests every
-15 minutes.
+The registration form sends a neutral email with a one-time link. The signed
+proof stays in the URL fragment and the browser sends it in the POST body, so
+new links keep the proof out of the proxy's request URLs. The link expires
+30 minutes after the request. Successful submission creates the account and
+consumes outstanding links for that address in the same transaction.
+
+The registration request records pending email delivery in the primary database.
+Solid Queue serializes delivery per request, and a one-minute sweep recovers
+pending deliveries until the link expires. SMTP acceptance and the database
+update are separate operations, so an interrupted delivery can be repeated.
+The recurring cleanup removes expired requests every 15 minutes. Startup and
+restore scrubbing also remove them before serving traffic.
 
 Rack::Attack and Rails controller limits use the application cache, which is
 shared Solid Cache in production. Recipient keys use a SHA-256 digest of the
@@ -83,7 +90,7 @@ trimmed, lowercase email address; raw addresses are not counter keys.
 
 | Operation | Limits |
 | --- | --- |
-| Registration email requests | 5 attempts/minute and 20/hour per IP |
+| Registration email requests | 5 attempts/minute and 20/hour per IP; after Turnstile, 1/minute and 5/hour per recipient |
 | Login | Rack::Attack: 5 attempts/20 seconds per IP and normalized email; Rails: 10/3 minutes per IP |
 | Password reset | 10 attempts/3 minutes per IP; 1/minute and 5/hour per recipient |
 | Membership verification email | 5 attempts/10 minutes per account; 1/minute and 5/hour per recipient |
@@ -94,11 +101,11 @@ trimmed, lowercase email address; raw addresses are not counter keys.
 | Trip reviews | 10 attempts/10 minutes per account |
 | Chat messages | 30 attempts/minute per account |
 
-Limits count attempts, including invalid submissions. Password reset recipient
-limits return the same generic acknowledgement as successful or unknown-account
-requests. Authenticated forms receive a 429 response; Turbo displays a toast and
-leaves the unsent form intact. Cancellation, leaving a hub, and account deletion
-have no new account quota.
+Limits count attempts, including invalid submissions that reach the limiter.
+Registration and password reset recipient limits return the same generic
+acknowledgement as requests within their quota. Authenticated forms receive a
+429 response; Turbo displays a toast and leaves the unsent form intact.
+Cancellation, leaving a hub, and account deletion have no new account quota.
 
 Blocked requests produce JSON application log records for
 `rate_limit.action_controller`, `invisible_captcha.spam_detected`, and

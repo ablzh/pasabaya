@@ -12,6 +12,9 @@
         <%= form.invisible_captcha :contact_reference %>
       </div>
 
+      <%= render Forms::ErrorSummary::Component.new(record: @registration_request, form: form,
+        title: "Check your email address.", targets: { email_address: form.field_id(:email_address) }) %>
+
       <%= render(Forms::Component.new(
         label: "Email Address",
         name: :email_address,
@@ -37,6 +40,11 @@
         disabled: true, data: { turnstile_target: "submit" }) %>
     <% end %>
   <% end %>
+
+  <p class="text-center text-sm text-neutral-500 dark:text-neutral-400 mt-6">
+    Cloudflare Turnstile protects sign-up. See our <%= link_to "Privacy Policy", privacy_path, id: "registration_email_privacy_link", target: "_blank", rel: "noopener noreferrer",
+      aria: { label: "Privacy Policy (opens in a new tab)" }, class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>.
+  </p>
 
   <p class="text-center text-sm text-neutral-500 dark:text-neutral-400 mt-6">
     Already have an account? <%= link_to "Sign in", new_session_path, id: "registration_sign_in", class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>

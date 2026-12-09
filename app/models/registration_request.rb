@@ -13,8 +13,16 @@ class RegistrationRequest < ApplicationRecord
   generates_token_for :registration, expires_in: LINK_LIFETIME
 
   scope :pending, -> { where("created_at > ?", LINK_LIFETIME.ago) }
+  scope :awaiting_email_delivery, -> { pending.where(email_delivery_pending: true) }
 
   def self.purge_expired!
     where(created_at: ..LINK_LIFETIME.ago).delete_all
+  end
+
+  def enqueue_email_delivery
+    RegistrationLinkDeliveryJob.perform_later(id)
+  rescue SolidQueue::Job::EnqueueError => error
+    # The recurring sweep can enqueue this request while the link is still valid.
+    Rails.logger.error("Registration link enqueue failed id=#{id} error=#{error.class.name}")
   end
 end

@@ -98,10 +98,16 @@ class RetentionRakeTest < ActiveSupport::TestCase
   end
 
   test "db:restore:finish invokes migrations and retention scrubbing" do
+    expired = RegistrationRequest.create!(email_address: "expired@example.test", created_at: 31.minutes.ago)
+    pending = RegistrationRequest.create!(email_address: "pending@example.test")
+
     assert_nothing_raised do
       Prosopite.pause do
         Rake::Task["db:restore:finish"].invoke
       end
     end
+
+    assert_not RegistrationRequest.exists?(expired.id)
+    assert RegistrationRequest.exists?(pending.id)
   end
 end

@@ -7,6 +7,10 @@ class RegistrationsController < ApplicationController
   invisible_captcha only: :create, honeypot: :contact_reference, scope: :user
   before_action :set_turnstile_site_key, only: %i[ new create ]
   before_action :verify_turnstile, only: :create
+  rate_limit to: 1, within: 1.minute, name: "recipient-minute", only: :create,
+    by: :registration_recipient_key, with: :registration_instructions_sent
+  rate_limit to: 5, within: 1.hour, name: "recipient-hour", only: :create,
+    by: :registration_recipient_key, with: :registration_instructions_sent
   before_action :read_registration_token, only: %i[ edit complete ]
 
   def new
@@ -17,17 +21,23 @@ class RegistrationsController < ApplicationController
     unless User.exists?(email_address: @registration_request.email_address)
       return render :new, status: :unprocessable_content unless @registration_request.save
 
-      UserMailer.registration_link(@registration_request.id).deliver_later
+      @registration_request.enqueue_email_delivery
     end
 
-    redirect_to sign_up_path, notice: "If this address is available, we'll email you a link to finish signing up. Check your inbox and spam folder.", status: :see_other
+    registration_instructions_sent
   end
 
   def edit
+    return render :link unless @registration_token
+
     registration = RegistrationRequest.pending.find_by_token_for(:registration, @registration_token)
     return invalid_registration_link unless registration
 
     @user = User.new(email_address: registration.email_address)
+    respond_to do |format|
+      format.html
+      format.turbo_stream { render turbo_stream: turbo_stream.replace("registration_completion", template: "registrations/edit") }
+    end
   end
 
   def complete
@@ -56,7 +66,15 @@ class RegistrationsController < ApplicationController
   end
 
   def build_registration_request
-    @registration_request = RegistrationRequest.new(params.expect(user: [ :email_address ]))
+    @registration_request = RegistrationRequest.new(params.expect(user: [ :email_address ]).merge(email_delivery_pending: true))
+  end
+
+  def registration_recipient_key
+    email_rate_limit_key(@registration_request.email_address)
+  end
+
+  def registration_instructions_sent
+    redirect_to sign_up_path, notice: "If this address is available, we'll email you a link to finish signing up. Check your inbox and spam folder.", status: :see_other
   end
 
   def set_turnstile_site_key
@@ -82,6 +100,8 @@ class RegistrationsController < ApplicationController
     response.headers["Referrer-Policy"] = "no-referrer"
     set_meta_tags og: { url: complete_registration_url }
     @registration_token = params[:token]
+    return if @registration_token.nil? && (request.get? || request.head?)
+
     invalid_registration_link unless @registration_token.is_a?(String)
   end
 

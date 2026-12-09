@@ -11,7 +11,7 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
     assert_select "input[name='user[contact_reference]'][autocomplete='off'][tabindex='-1']"
 
     assert_no_difference [ "User.count", "RegistrationRequest.count" ] do
-      assert_no_enqueued_emails do
+      assert_no_enqueued_jobs(only: RegistrationLinkDeliveryJob) do
         with_turnstile_response(->(*) { flunk "The honeypot must run before Siteverify" }) do
           post sign_up_path, params: signup_params(registration_attributes.merge(contact_reference: "Bot-filled field"))
         end
@@ -38,7 +38,7 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
         end
 
         assert_no_difference "RegistrationRequest.count" do
-          assert_no_enqueued_emails do
+          assert_no_enqueued_jobs(only: RegistrationLinkDeliveryJob) do
             post sign_up_path, params: { user: registration_attributes }
           end
         end
@@ -57,22 +57,65 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
           assert_response :success
         end
 
-        assert_no_enqueued_emails do
+        assert_no_enqueued_jobs(only: RegistrationLinkDeliveryJob) do
           post sign_up_path(format: :html), params: { user: registration_attributes }, env: proxy_env
         end
         assert_response :too_many_requests
 
         with_turnstile_response do
-          assert_enqueued_emails 1 do
+          assert_enqueued_jobs 1, only: RegistrationLinkDeliveryJob do
             post sign_up_path, params: signup_params(registration_attributes), env: proxy_env.merge("HTTP_X_FORWARDED_FOR" => "198.51.100.2")
           end
           assert_redirected_to sign_up_path
 
           travel 61.seconds
-          assert_enqueued_emails 1 do
+          assert_enqueued_jobs 1, only: RegistrationLinkDeliveryJob do
             post sign_up_path, params: signup_params(registration_attributes), env: proxy_env
           end
           assert_redirected_to sign_up_path
+        end
+      end
+    end
+  end
+
+  test "signup limits delivery to the normalized recipient and keeps the response neutral" do
+    with_rate_limit_cache do
+      with_turnstile_response do
+        travel_to Time.zone.local(2026, 12, 9, 12) do
+          email = "recipient@example.test"
+          assert_enqueued_jobs 1, only: RegistrationLinkDeliveryJob do
+            post sign_up_path, params: signup_params(email_address: email)
+          end
+          notice = flash[:notice]
+
+          assert_no_difference "RegistrationRequest.count" do
+            assert_no_enqueued_jobs(only: RegistrationLinkDeliveryJob) do
+              post sign_up_path, params: signup_params(email_address: " #{email.upcase} "), env: { "REMOTE_ADDR" => "198.51.100.2" }
+            end
+          end
+          assert_redirected_to sign_up_path
+          assert_equal notice, flash[:notice]
+
+          4.times do
+            travel 61.seconds
+            assert_enqueued_jobs 1, only: RegistrationLinkDeliveryJob do
+              post sign_up_path, params: signup_params(email_address: email)
+            end
+          end
+
+          travel 61.seconds
+          assert_no_difference "RegistrationRequest.count" do
+            assert_no_enqueued_jobs(only: RegistrationLinkDeliveryJob) do
+              post sign_up_path, params: signup_params(email_address: email)
+            end
+          end
+          assert_redirected_to sign_up_path
+          assert_equal notice, flash[:notice]
+
+          travel 1.hour
+          assert_enqueued_jobs 1, only: RegistrationLinkDeliveryJob do
+            post sign_up_path, params: signup_params(email_address: email)
+          end
         end
       end
     end

@@ -45,6 +45,8 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "li", text: /Route Alerts.*origin and destination/
     assert_select "li", text: /Skylight.*performance/
     assert_select "li", text: /Cloudflare R2/
+    assert_select "li", text: /Pending Sign-up Requests.*30 minutes.*scheduled cleanup/
+    assert_select "li", text: /Cloudflare Turnstile.*IP address.*browser user agent/
     assert_select "li", text: /YouTube.*cookies/
   end
 
@@ -53,7 +55,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
 
     assert_select "h1", text: "Terms of Service"
-    assert_select "time[datetime=?]", User::REGISTRATION_POLICY_VERSION
+    assert_select "time[datetime='2026-10-23']"
 
     assert_select "li", text: /rolling 60-day window/
     assert_select "li", text: /7-day freeze/

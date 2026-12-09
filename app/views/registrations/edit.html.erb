@@ -1,6 +1,6 @@
 <% turbo_exempts_page_from_cache %>
 
-<div class="mx-auto md:w-2/3 w-full">
+<div id="registration_completion" class="mx-auto md:w-2/3 w-full">
   <h1 class="font-bold text-4xl text-neutral-900 dark:text-white mb-8 text-center">Finish Signing Up</h1>
 
   <%= render(Card::Component.new(rounded: :"3xl", padding: :lg)) do %>
@@ -73,9 +73,11 @@
         <%= form.check_box :registration_acceptance, required: true, class: "mt-1 rounded border-neutral-300 text-blue-600 focus:ring-blue-500", **field.input_attributes %>
         <%= form.label :registration_acceptance, class: "text-sm text-neutral-700 dark:text-neutral-300" do %>
           I confirm that I am at least 18 years old and agree to the
-          <%= link_to "Terms of Service", terms_path, id: "registration_terms_link", class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>
+          <%= link_to "Terms of Service", terms_path, id: "registration_terms_link", target: "_blank", rel: "noopener noreferrer",
+              aria: { label: "Terms of Service (opens in a new tab)" }, class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>
           and
-          <%= link_to "Privacy Policy", privacy_path, id: "registration_privacy_link", class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>
+          <%= link_to "Privacy Policy", privacy_path, id: "registration_privacy_link", target: "_blank", rel: "noopener noreferrer",
+              aria: { label: "Privacy Policy (opens in a new tab)" }, class: "text-blue-600 dark:text-blue-400 hover:underline font-semibold" %>
         <% end %>
       </div>
       <% end %>
