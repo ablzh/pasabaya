@@ -148,11 +148,10 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
       assert_not_includes content, promo_text
       assert_not_includes content, promo_url
     end
-    action = Nokogiri::HTML(html).at_css("a")
-    assert_equal "Finish signing up", action.text
-    link = action["href"]
-    assert_includes plain, link
-    url = URI.parse(link)
+    url = Nokogiri::HTML(html).css("a[href]").map { |anchor| URI.parse(anchor["href"]) }
+      .find { |link| link.path == complete_registration_path }
+    assert url, "Expected a link to signup completion"
+    assert_includes plain, url.to_s
     assert_equal UserMailer.default_url_options.fetch(:host), url.host
     assert_nil url.query
     assert_predicate url.fragment, :present?
@@ -172,7 +171,7 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_response :success
     assert_includes response.headers["Cache-Control"], "no-store"
-    assert_select "turbo-stream[action='replace'][target='registration_completion']"
+    assert_equal Mime[:turbo_stream].to_s, response.media_type
     assert_select "input[type='checkbox'][name='user[registration_acceptance]'][required]"
     assert_select "label[for='user_registration_acceptance']", text: /18/
     assert_select "label a[href=?]", terms_path

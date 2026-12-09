@@ -28,7 +28,7 @@ class RegistrationsController < ApplicationController
   end
 
   def edit
-    return render :link unless @registration_token
+    return render :edit unless @registration_token
 
     registration = RegistrationRequest.pending.find_by_token_for(:registration, @registration_token)
     return invalid_registration_link unless registration
@@ -36,7 +36,10 @@ class RegistrationsController < ApplicationController
     @user = User.new(email_address: registration.email_address)
     respond_to do |format|
       format.html
-      format.turbo_stream { render turbo_stream: turbo_stream.replace("registration_completion", template: "registrations/edit") }
+      format.turbo_stream do
+        render turbo_stream: turbo_stream.update("registration_completion", partial: "registrations/account_form",
+          locals: { user: @user, registration_token: @registration_token })
+      end
     end
   end
 

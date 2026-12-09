@@ -38,7 +38,10 @@ class AbuseProtectionSystemTest < ApplicationSystemTestCase
         assert_not User.exists?(email_address: email)
 
         mail = emails.sole
-        link = URI.parse(Nokogiri::HTML(mail.html_part.body.decoded).at_css("a")["href"])
+        completion_url = complete_registration_url(**UserMailer.default_url_options)
+        anchor = Nokogiri::HTML(mail.html_part.body.decoded).at_css("a[href^='#{completion_url}#']")
+        assert anchor, "Expected a link to signup completion"
+        link = URI.parse(anchor["href"])
         visit "#{link.request_uri}##{link.fragment}"
 
         fill_in "First Name", with: "Browser"
@@ -58,6 +61,23 @@ class AbuseProtectionSystemTest < ApplicationSystemTestCase
         assert User.exists?(email_address: email)
       end
     end
+  end
+
+  test "opening signup links in the same tab shows the matching account form" do
+    first = RegistrationRequest.create!(email_address: "first-link@example.test")
+    second = RegistrationRequest.create!(email_address: "second-link@example.test")
+
+    visit complete_registration_path
+    assert_no_field "First Name"
+
+    page.execute_script("window.location.hash = arguments[0]", first.generate_token_for(:registration))
+    assert_text first.email_address
+    fill_in "First Name", with: "Previous"
+
+    page.execute_script("window.location.hash = arguments[0]", second.generate_token_for(:registration))
+    assert_text second.email_address
+    assert_no_text first.email_address
+    assert_field "First Name", with: ""
   end
 
   test "chat throttling shows a persistent warning and preserves the unsent draft" do
