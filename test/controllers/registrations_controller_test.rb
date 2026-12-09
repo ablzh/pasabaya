@@ -1,6 +1,9 @@
 require "test_helper"
+require_relative "../test_helpers/turnstile_test_helper"
 
 class RegistrationsControllerTest < ActionDispatch::IntegrationTest
+  include TurnstileTestHelper
+
   test "signup asks for email before collecting account details" do
     get sign_up_path
 
@@ -9,14 +12,102 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='user[first_name]'], input[type='password']", count: 0
   end
 
+  test "signup requires a security check before saving a request or queuing mail" do
+    with_turnstile_response(->(*) { flunk "Missing or malformed tokens must not reach Siteverify" }) do
+      [ nil, [ "not-a-scalar" ], "x" * 2049 ].each do |token|
+        assert_no_difference "RegistrationRequest.count" do
+          assert_no_enqueued_emails do
+            post sign_up_path, params: { user: { email_address: "unchecked@example.test" }, "cf-turnstile-response" => token }
+          end
+        end
+
+        assert_response :unprocessable_content
+        assert_select "#registration_turnstile_error[role='alert']"
+        assert_select "input[name='user[email_address]'][value='unchecked@example.test']"
+      end
+    end
+  end
+
+  test "production signup requires successful verification for the signup action and canonical hostname" do
+    responses = [
+      { "success" => false, "error-codes" => [ "timeout-or-duplicate" ] },
+      { "success" => "true", "hostname" => "pasabaya.app", "action" => "signup" },
+      { "success" => true, "hostname" => "example.test", "action" => "signup" },
+      { "success" => true, "hostname" => "pasabaya.app", "action" => "other" }
+    ]
+
+    with_production_turnstile do
+      responses.each do |response|
+        with_turnstile_response(response) do
+          assert_no_difference "RegistrationRequest.count" do
+            assert_no_enqueued_emails do
+              post sign_up_path, params: signup_params(email_address: "unchecked@example.test")
+            end
+          end
+          assert_response :unprocessable_content
+        end
+      end
+    end
+  end
+
+  test "production signup consumes a verified token even if Siteverify still accepts a replay" do
+    with_production_turnstile do
+      with_turnstile_response({ "success" => true, "hostname" => "pasabaya.app", "action" => "signup" }) do
+        assert_difference "RegistrationRequest.count" do
+          assert_enqueued_emails 1 do
+            post sign_up_path, params: signup_params(email_address: "verified@example.test")
+          end
+        end
+        assert_redirected_to sign_up_path
+
+        assert_no_difference "RegistrationRequest.count" do
+          assert_no_enqueued_emails do
+            post sign_up_path, params: signup_params(email_address: "second@example.test")
+          end
+        end
+        assert_response :unprocessable_content
+      end
+    end
+  end
+
+  test "signup fails closed when Siteverify is unavailable" do
+    with_turnstile_response(->(*) { raise Net::ReadTimeout }) do
+      assert_no_difference "RegistrationRequest.count" do
+        assert_no_enqueued_emails do
+          post sign_up_path, params: signup_params(email_address: "unchecked@example.test")
+        end
+      end
+    end
+
+    assert_response :service_unavailable
+    assert_select "#registration_turnstile_error[role='alert']"
+  end
+
+  test "production signup fails closed when the secret key is missing" do
+    with_production_turnstile(secret_key: nil) do
+      with_turnstile_response(->(*) { flunk "Missing credentials must not reach Siteverify" }) do
+        assert_no_difference "RegistrationRequest.count" do
+          assert_no_enqueued_emails do
+            post sign_up_path, params: signup_params(email_address: "unchecked@example.test")
+          end
+        end
+      end
+    end
+
+    assert_response :service_unavailable
+    assert_select "#registration_email_submit[disabled]"
+  end
+
   test "requesting a signup link sends neutral mail without creating an account or session" do
     promo_text = "Claim a prize"
     promo_url = "https://promo.example.test"
     emails = capture_emails do
-      assert_no_difference [ "User.count", "Session.count" ] do
-        post sign_up_path, params: { user: registration_attributes.merge(
-          email_address: " SIGNUP@EXAMPLE.TEST ", first_name: "#{promo_text} #{promo_url}"
-        ) }
+      with_turnstile_response do
+        assert_no_difference [ "User.count", "Session.count" ] do
+          post sign_up_path, params: signup_params(registration_attributes.merge(
+            email_address: " SIGNUP@EXAMPLE.TEST ", first_name: "#{promo_text} #{promo_url}"
+          ))
+        end
       end
     end
 
@@ -53,30 +144,34 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "signup responds the same way for a new and a registered email address" do
-    post sign_up_path, params: { user: { email_address: "new@example.test" } }
-    assert_redirected_to sign_up_path
-    notice = flash[:notice]
+    with_turnstile_response do
+      post sign_up_path, params: signup_params(email_address: "new@example.test")
+      assert_redirected_to sign_up_path
+      notice = flash[:notice]
 
-    assert_no_difference "RegistrationRequest.count" do
-      assert_no_enqueued_emails do
-        post sign_up_path, params: { user: { email_address: " #{users(:one).email_address.upcase} " } }
-      end
-    end
-
-    assert_redirected_to sign_up_path
-    assert_equal notice, flash[:notice]
-  end
-
-  test "invalid or reserved addresses cannot be sent a signup link" do
-    [ "invalid-email", "reserved@deleted.pasabaya.app" ].each do |email|
       assert_no_difference "RegistrationRequest.count" do
         assert_no_enqueued_emails do
-          post sign_up_path, params: { user: { email_address: email } }
+          post sign_up_path, params: signup_params(email_address: " #{users(:one).email_address.upcase} ")
         end
       end
 
-      assert_response :unprocessable_content
-      assert_select "#user_email_address[aria-invalid='true']"
+      assert_redirected_to sign_up_path
+      assert_equal notice, flash[:notice]
+    end
+  end
+
+  test "invalid or reserved addresses cannot be sent a signup link" do
+    with_turnstile_response do
+      [ "invalid-email", "reserved@deleted.pasabaya.app" ].each do |email|
+        assert_no_difference "RegistrationRequest.count" do
+          assert_no_enqueued_emails do
+            post sign_up_path, params: signup_params(email_address: email)
+          end
+        end
+
+        assert_response :unprocessable_content
+        assert_select "#user_email_address[aria-invalid='true']"
+      end
     end
   end
 

@@ -1,8 +1,13 @@
+<% turbo_exempts_page_from_cache %>
+
 <div class="mx-auto md:w-2/3 w-full">
   <h1 class="font-bold text-4xl text-neutral-900 dark:text-white mb-8 text-center">Create Your Account</h1>
 
   <%= render(Card::Component.new(rounded: :"3xl", padding: :lg)) do %>
-    <%= form_with model: @registration_request, scope: :user, url: sign_up_path, id: "registration_email_form", class: "space-y-6" do |form| %>
+    <%= form_with model: @registration_request, scope: :user, url: sign_up_path, id: "registration_email_form", class: "space-y-6",
+      data: { controller: ("turnstile" if @turnstile_site_key), turnstile_site_key_value: @turnstile_site_key,
+        turnstile_action_value: Registrations::Turnstile::ACTION,
+        action: "turbo:submit-end->turnstile#reset turbo:morph@document->turnstile#syncControls" } do |form| %>
       <div class="hidden" aria-hidden="true">
         <%= form.invisible_captcha :contact_reference %>
       </div>
@@ -18,7 +23,18 @@
         <%= form.email_field :email_address, required: true, autocomplete: "email", maxlength: 254, class: "w-full rounded-xl border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-base sm:text-sm focus:ring-blue-500 focus:border-blue-500 py-3 px-4", **field.input_attributes %>
       <% end %>
 
-      <%= render Buttons::Component.new(text: "Send sign-up link", id: "registration_email_submit", type: "submit", size: :lg, full_width: true) %>
+      <% if @turnstile_site_key %>
+        <div id="registration_turnstile" data-turnstile-target="widget" data-turbo-permanent></div>
+        <%= hidden_field_tag "cf-turnstile-response", nil, id: "registration_turnstile_response", data: { turnstile_target: "response" } %>
+        <p id="registration_turnstile_status" role="status" class="text-sm text-neutral-700 dark:text-neutral-300" data-turnstile-target="status" hidden></p>
+        <noscript><p>Enable JavaScript to complete the registration security check.</p></noscript>
+      <% end %>
+      <% if @turnstile_error %>
+        <p id="registration_turnstile_error" role="alert" class="text-sm text-red-700 dark:text-red-300"><%= @turnstile_error %></p>
+      <% end %>
+
+      <%= render Buttons::Component.new(text: "Send sign-up link", id: "registration_email_submit", type: "submit", size: :lg, full_width: true,
+        disabled: true, data: { turnstile_target: "submit" }) %>
     <% end %>
   <% end %>
 

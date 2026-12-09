@@ -17,6 +17,7 @@ secret values. Required deployment paths are:
 - `r2.endpoint`, `r2.access_key_id`, and `r2.secret_access_key`
 - `restic.password`
 - `mailtrap.user_name` and `mailtrap.password` for production email
+- `turnstile.site_key` and `turnstile.secret_key` for registration
 - `skylight.authentication_token` for performance monitoring
 
 Supply the decryption key through `RAILS_MASTER_KEY` or an untracked
@@ -60,10 +61,15 @@ regressions intercept the requests so tests never send analytics to GoatCounter.
 
 ## Abuse protection
 
-Registration uses an `invisible_captcha` honeypot. The field is hidden from users,
-keyboard navigation, and assistive technology. Timing and spinner checks are
-disabled so autofill and Turbo-restored forms remain usable. No interactive
-CAPTCHA provider is configured.
+Registration checks the `invisible_captcha` honeypot before validating a
+Cloudflare Turnstile token. The trap is hidden from users, keyboard navigation,
+and assistive technology. Timing and spinner checks are disabled so autofill
+and Turbo-restored forms remain usable.
+
+Production requires a successful Siteverify response for `pasabaya.app` and the
+`signup` action before creating a registration request. Solid Cache prevents
+immediate reuse of a verified token while Cloudflare's redemption state
+propagates. Development and tests use Cloudflare's public test keys.
 
 The registration form sends a neutral email with a one-time link. The link opens
 the account form and expires 30 minutes after the request. Successful submission
@@ -132,8 +138,9 @@ working tree or credentials to the builder and is part of `bin/ci`.
 5. Check `/up`, sign-in, an authorized listing, and background delivery. `/up`
    confirms Rails boot health; it does not prove backups, queue processing, or
    outgoing email are healthy.
-6. Request a signup link using an inbox you control. Open the link, complete the
-   form, and verify that signing in works and the link cannot be reused.
+6. Complete Turnstile on the sign-up form and request a link using an inbox you
+   control. Open the link, complete the form, and verify that signing in works
+   and the link cannot be reused.
 
 Use `bin/kamal logs` to inspect application failures. Roll back with
 `bin/kamal rollback <previous-version>` only after confirming the previous image

@@ -1,8 +1,12 @@
 class RegistrationsController < ApplicationController
+  TURNSTILE_UNAVAILABLE = "The security check is temporarily unavailable. Please try again later.".freeze
+
   allow_unauthenticated_access only: %i[ new create edit complete ]
   before_action :redirect_if_authenticated, only: %i[ new create edit complete ]
   before_action :build_registration_request, only: :create
   invisible_captcha only: :create, honeypot: :contact_reference, scope: :user
+  before_action :set_turnstile_site_key, only: %i[ new create ]
+  before_action :verify_turnstile, only: :create
   before_action :read_registration_token, only: %i[ edit complete ]
 
   def new
@@ -53,6 +57,24 @@ class RegistrationsController < ApplicationController
 
   def build_registration_request
     @registration_request = RegistrationRequest.new(params.expect(user: [ :email_address ]))
+  end
+
+  def set_turnstile_site_key
+    @turnstile_site_key = Registrations::Turnstile.site_key
+    @turnstile_error = TURNSTILE_UNAVAILABLE unless @turnstile_site_key
+  end
+
+  def verify_turnstile
+    result = Registrations::Turnstile.verify(params[:"cf-turnstile-response"])
+    return if result == :verified
+
+    if result == :unavailable
+      @turnstile_error = TURNSTILE_UNAVAILABLE
+      render :new, status: :service_unavailable
+    else
+      @turnstile_error = "Complete the security check and try again."
+      render :new, status: :unprocessable_content
+    end
   end
 
   def read_registration_token

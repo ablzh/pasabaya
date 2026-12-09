@@ -1,8 +1,10 @@
 require "test_helper"
 require_relative "../test_helpers/rate_limit_test_helper"
+require_relative "../test_helpers/turnstile_test_helper"
 
 class AbuseProtectionTest < ActionDispatch::IntegrationTest
   include RateLimitTestHelper
+  include TurnstileTestHelper
 
   test "registration honeypot blocks a signup link and email" do
     get sign_up_path
@@ -10,7 +12,9 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
 
     assert_no_difference [ "User.count", "RegistrationRequest.count" ] do
       assert_no_enqueued_emails do
-        post sign_up_path, params: { user: registration_attributes.merge(contact_reference: "Bot-filled field") }
+        with_turnstile_response(->(*) { flunk "The honeypot must run before Siteverify" }) do
+          post sign_up_path, params: signup_params(registration_attributes.merge(contact_reference: "Bot-filled field"))
+        end
       end
     end
     assert_response :success
@@ -58,16 +62,18 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
         end
         assert_response :too_many_requests
 
-        assert_enqueued_emails 1 do
-          post sign_up_path, params: { user: registration_attributes }, env: proxy_env.merge("HTTP_X_FORWARDED_FOR" => "198.51.100.2")
-        end
-        assert_redirected_to sign_up_path
+        with_turnstile_response do
+          assert_enqueued_emails 1 do
+            post sign_up_path, params: signup_params(registration_attributes), env: proxy_env.merge("HTTP_X_FORWARDED_FOR" => "198.51.100.2")
+          end
+          assert_redirected_to sign_up_path
 
-        travel 61.seconds
-        assert_enqueued_emails 1 do
-          post sign_up_path, params: { user: registration_attributes }, env: proxy_env
+          travel 61.seconds
+          assert_enqueued_emails 1 do
+            post sign_up_path, params: signup_params(registration_attributes), env: proxy_env
+          end
+          assert_redirected_to sign_up_path
         end
-        assert_redirected_to sign_up_path
       end
     end
   end
