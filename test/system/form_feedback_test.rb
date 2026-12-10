@@ -231,15 +231,20 @@ class FormFeedbackSystemTest < ApplicationSystemTestCase
     end
   end
 
-  test "avatar preview keeps the last valid image when a replacement is invalid" do
-    sign_in(users(:one))
+  test "avatar previews stay local and replace the saved image only on submission" do
+    user = users(:one)
+    user.avatar.attach(io: StringIO.new(Vips::Image.black(2, 2).pngsave_buffer), filename: "original.png", content_type: "image/png")
+    original = user.avatar.blob
+    sign_in(user)
     resize_and_visit(390, settings_profile_path)
     image = Tempfile.new([ "preview", ".png" ])
     image.binmode
     image.write(Vips::Image.black(200, 20).pngsave_buffer)
     image.flush
+    network = page.driver.browser.network
+    network.clear(:traffic)
     attach_file "Upload Avatar", image.path
-    assert_selector "img[data-avatar-preview-target='preview']"
+    assert_selector "img[data-avatar-preview-target='preview'][src^='blob:']"
     preview_src = find("img[data-avatar-preview-target='preview']")[:src]
 
     invalid = nil
@@ -255,6 +260,15 @@ class FormFeedbackSystemTest < ApplicationSystemTestCase
       assert find("img[data-avatar-preview-target='preview']").evaluate_script("this.complete && this.naturalWidth > 0")
       invalid.close!
     end
+    attach_file "Upload Avatar", image.path
+    assert_selector "img[data-avatar-preview-target='preview'][src^='blob:']"
+    assert_equal original.id, user.reload.avatar.blob.id
+    assert_empty network.traffic.filter_map(&:request).select { |request| %w[POST PUT PATCH].include?(request.method) }
+
+    click_button "Save Profile Changes"
+    assert_text "Profile updated successfully."
+    refute_equal original.id, user.reload.avatar.blob.id
+    assert_equal File.binread(image.path), user.avatar.download
   ensure
     image&.close!
     invalid&.close! unless invalid&.closed?

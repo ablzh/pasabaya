@@ -14,7 +14,7 @@ export default class extends Controller {
             return
         }
         if (file.size > 5 * 1024 * 1024) {
-            this.rejectFile("Choose an image under 5 MB.")
+            this.rejectFile("Choose an image up to 5 MiB.")
             return
         }
 

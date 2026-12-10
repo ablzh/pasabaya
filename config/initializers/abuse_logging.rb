@@ -6,13 +6,14 @@ protected_actions = {
   "passwords" => "create",
   "community_memberships" => "create",
   "settings/emails" => "update",
+  "settings/profiles" => "update",
   "ride_posts" => "create",
   "bookings" => "create",
   "route_subscriptions" => "create",
   "trip_reviews" => "create",
   "chat_messages" => "create"
 }.freeze
-controller_limiters = %w[default ip account recipient-minute recipient-hour].freeze
+controller_limiters = %w[default ip account avatar recipient-minute recipient-hour].freeze
 
 %w[rate_limit.action_controller invisible_captcha.spam_detected throttle.rack_attack].each do |event_name|
   ActiveSupport::Notifications.subscribe(event_name) do |event|

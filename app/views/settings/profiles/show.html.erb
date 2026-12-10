@@ -26,12 +26,12 @@
                        label: "Upload Avatar",
                        name: :avatar,
                        id: form.field_id(:avatar),
+                       helper_text: "Choose a still JPEG, PNG, or WebP up to 5 MiB and 16 megapixels, with each side at most 8192 pixels.",
                        error: settings_form_error(@user, :avatar, "profiles")
             )) do |field| %>
 
               <%# 2. Connect input target & trigger change action %>
               <%= form.file_field :avatar,
-                                  direct_upload: true,
                                   accept: "image/png, image/jpeg, image/webp",
                                   data: {
                                     avatar_preview_target: "input",

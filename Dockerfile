@@ -23,6 +23,7 @@ RUN apt-get update -qq && \
 # Set production environment variables and enable jemalloc for reduced memory usage and latency.
 ENV RAILS_ENV="production" \
     THRUSTER_LOG_REQUESTS="0" \
+    THRUSTER_MAX_REQUEST_BODY="6291456" \
     BUNDLE_DEPLOYMENT="1" \
     BUNDLE_PATH="/usr/local/bundle" \
     BUNDLE_WITHOUT="development:test" \

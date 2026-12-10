@@ -25,6 +25,8 @@ proxy:
   ssl: true
   host: pasabaya.app
   forward_headers: true
+  buffering:
+    max_request_body: 6_291_456 # 5 MiB avatar plus multipart form fields
 
 # Where you keep your container images.
 registry:
@@ -46,6 +48,7 @@ env:
     # Run the Solid Queue Supervisor inside the web server's Puma process to do jobs.
     # When you start using multiple servers, you should split out job processing to a dedicated machine.
     SOLID_QUEUE_IN_PUMA: true
+    AVATAR_UPLOADS_PER_10_MINUTES: <%= Integer(ENV.fetch("AVATAR_UPLOADS_PER_10_MINUTES", "5"), 10) %>
     TZ: "Asia/Manila"
     RAILS_ENV: "production"
     ACCOUNT_DELETION_REGISTRY_PATH: "/rails/deletion_registry/accounts.jsonl"

@@ -1,4 +1,6 @@
 Rails.application.routes.draw do
+  draw :storage
+
   namespace :admin do
     root "no_show_incidents#index"
     resources :trip_reviews, only: [ :index, :show ]
