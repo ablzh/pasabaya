@@ -40,13 +40,15 @@ class CredentialLinkRequestTest < ActiveSupport::TestCase
 
   test "failed email enqueue is retried by maintenance" do
     request = CredentialLinkRequest.issue!(@user, :password_reset_v2)
-    with_stubbed_method(PasswordsMailer, :reset, ->(*) { raise ActiveJob::EnqueueError }) do
+    with_stubbed_method(CredentialLinkDeliveryJob, :perform_later, ->(*) { raise ActiveJob::EnqueueError }) do
       assert_not request.enqueue_email
     end
     assert request.reload.email_enqueue_pending?
-    assert_enqueued_email_with PasswordsMailer, :reset, args: [ request.id ] do
+    assert_enqueued_with job: CredentialLinkDeliveryJob, args: [ request.id ] do
       CredentialLinkRequest.maintain!
     end
+    assert request.reload.email_enqueue_pending?
+    perform_enqueued_jobs(only: CredentialLinkDeliveryJob)
     assert_not request.reload.email_enqueue_pending?
   end
 

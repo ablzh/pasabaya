@@ -6,9 +6,8 @@ class PurgeAbandonedBlobJob < ApplicationJob
   raise ArgumentError, "ABANDONED_UPLOAD_GRACE_HOURS must be positive" unless GRACE_PERIOD.positive?
   MAX_PER_SWEEP = 250
 
-  # Each queued job keeps its storage coordinates if the file deletion fails
-  # after the primary database commits the blob deletion.
-  retry_on StandardError, wait: 1.hour, attempts: :unlimited
+  # The daily sweep also recovers interrupted executions from the primary database.
+  retry_on StandardError, wait: 1.hour, attempts: 2
 
   def self.candidates
     ActiveStorage::Blob.unattached.where(created_at: ...GRACE_PERIOD.ago)
@@ -27,6 +26,7 @@ class PurgeAbandonedBlobJob < ApplicationJob
   end
 
   def self.sweep
+    PendingBlobPurge.find_each(&:enqueue)
     Rails.logger.info(report)
     return unless ENV["PURGE_ABANDONED_UPLOADS"] == "1"
 
@@ -47,7 +47,11 @@ class PurgeAbandonedBlobJob < ApplicationJob
         # attachment callback which would hand them to the default purge job.
         ActiveStorage::Attachment.where(record_type: "ActiveStorage::VariantRecord", record_id: blob.variant_records.select(:id)).delete_all
         ActiveStorage::Attachment.where(record: blob).delete_all
+        PendingBlobPurge.record!(blob)
         blob.destroy!
+      else
+        # Jobs queued before the recovery table existed can arrive after the blob was retired.
+        PendingBlobPurge.find_or_create_by!(blob_id: blob_id, key: key, service_name: service_name)
       end
     end
 
@@ -60,6 +64,7 @@ class PurgeAbandonedBlobJob < ApplicationJob
     else
       service.delete_prefixed(prefix)
     end
+    PendingBlobPurge.where(blob_id: blob_id, key: key, service_name: service_name).delete_all
   end
 
   private

@@ -124,26 +124,26 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
   test "reset cooldown follows normalized recipient across different IPs without revealing accounts" do
     with_rate_limit_cache do |store|
       user = users(:one)
-      assert_enqueued_emails 1 do
+      assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
         post passwords_path, params: { email_address: user.email_address }, env: { "REMOTE_ADDR" => "198.51.100.1" }
       end
       message = flash[:notice]
 
-      assert_no_enqueued_emails do
+      assert_no_enqueued_jobs only: CredentialLinkDeliveryJob do
         post passwords_path, params: { email_address: " #{user.email_address.upcase} " }, env: { "REMOTE_ADDR" => "198.51.100.2" }
       end
       assert_redirected_to new_session_path
       assert_equal message, flash[:notice]
       assert store.instance_variable_get(:@data).keys.none? { |key| key.include?(user.email_address) }
 
-      assert_no_enqueued_emails do
+      assert_no_enqueued_jobs only: CredentialLinkDeliveryJob do
         post passwords_path, params: { email_address: "missing@example.test" }
         post passwords_path, params: { email_address: "missing@example.test" }
       end
       assert_equal message, flash[:notice]
 
       travel 61.seconds do
-        assert_enqueued_emails 1 do
+        assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
           post passwords_path, params: { email_address: user.email_address }
         end
       end
@@ -155,18 +155,18 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
       travel_to Time.zone.local(2026, 10, 5, 12) do
         user = users(:one)
         5.times do
-          assert_enqueued_emails 1 do
+          assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
             post passwords_path, params: { email_address: user.email_address }
           end
           travel 61.seconds
         end
-        assert_no_enqueued_emails do
+        assert_no_enqueued_jobs only: CredentialLinkDeliveryJob do
           post passwords_path, params: { email_address: user.email_address }
         end
         assert_redirected_to new_session_path
 
         travel 1.hour
-        assert_enqueued_emails 1 do
+        assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
           post passwords_path, params: { email_address: user.email_address }
         end
       end
@@ -198,13 +198,13 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
       user = users(:one)
       sign_in_as(user)
       5.times do |index|
-        assert_enqueued_emails 1 do
+        assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
           patch settings_email_path, params: { user: { password_challenge: "password", unconfirmed_email: "change#{index}@example.test" } }
         end
       end
 
       assert_no_changes -> { user.reload.unconfirmed_email } do
-        assert_no_enqueued_emails do
+        assert_no_enqueued_jobs only: CredentialLinkDeliveryJob do
           patch settings_email_path, params: { user: { password_challenge: "password", unconfirmed_email: "blocked@example.test" } }
         end
       end
@@ -217,13 +217,13 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
       first = users(:one)
       second = users(:two)
       sign_in_as(first)
-      assert_enqueued_emails 1 do
+      assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
         patch settings_email_path, params: { user: { password_challenge: "password", unconfirmed_email: "recipient@example.test" } }
       end
 
       sign_in_as(second)
       assert_no_changes -> { second.reload.unconfirmed_email } do
-        assert_no_enqueued_emails do
+        assert_no_enqueued_jobs only: CredentialLinkDeliveryJob do
           patch settings_email_path, params: { user: { password_challenge: "password", unconfirmed_email: " RECIPIENT@example.test " } }
         end
       end

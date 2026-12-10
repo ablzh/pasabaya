@@ -189,8 +189,7 @@ class User < ApplicationRecord
 
 
   # Call with the current credentials locked, after verifying the challenge or recovery proof.
-  def replace_password(attributes, keep_session: nil)
-    assign_attributes(attributes)
+  def save_password_change(keep_session: nil)
     self.unconfirmed_email = nil
     return false unless save(context: keep_session ? :password_change : :password_reset)
 
@@ -206,9 +205,11 @@ class User < ApplicationRecord
   validates :unconfirmed_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true, if: :will_save_change_to_unconfirmed_email?
   validate :unconfirmed_email_uniqueness, if: -> { validation_context == :email_change || will_save_change_to_unconfirmed_email? }
 
-  def pending_email_confirmation?
-    unconfirmed_email_in_database.present? && credential_link_requests.email_confirmation_v2
-      .where("created_at > ?", CredentialLinkRequest::LIFETIMES.fetch(:email_confirmation_v2).ago).exists?
+  def pending_email_address
+    return if unconfirmed_email_in_database.blank?
+
+    cutoff = CredentialLinkRequest::LIFETIMES.fetch(:email_confirmation_v2).ago
+    unconfirmed_email_in_database if credential_link_requests.email_confirmation_v2.where("created_at > ?", cutoff).exists?
   end
 
   # 4. Confirmation method

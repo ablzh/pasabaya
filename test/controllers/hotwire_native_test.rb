@@ -178,7 +178,7 @@ class HotwireNativeTest < ActionDispatch::IntegrationTest
     assert_select "input[name='user[unconfirmed_email]'][value='invalid-email']"
     assert_nil user.reload.unconfirmed_email
 
-    assert_enqueued_emails 1 do
+    assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
       patch settings_email_url, params: { user: { password_challenge: "password", unconfirmed_email: "native-new@example.com" } }, headers: NATIVE_HEADERS
     end
     assert_response :see_other

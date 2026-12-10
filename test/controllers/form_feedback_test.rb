@@ -54,14 +54,30 @@ class FormFeedbackTest < ActionDispatch::IntegrationTest
     changes.each do |url, change|
       [ {}, { password_challenge: nil }, { password_challenge: false }, { password_challenge: [] },
         { password_challenge: "" }, { password_challenge: "incorrect" } ].each do |challenge|
-        assert_no_enqueued_emails do
+        assert_no_enqueued_jobs only: CredentialLinkDeliveryJob do
           patch url, params: { user: change.merge(challenge) }, as: :json
         end
         assert_response :unprocessable_content
+        if change.key?(:unconfirmed_email)
+          assert_select "#email_change_user_unconfirmed_email[value=?]", change[:unconfirmed_email]
+        end
         assert_equal [ original_digest, "pending@example.test", original_sessions ],
           [ user.reload.password_digest, user.unconfirmed_email, user.sessions.pluck(:id) ]
       end
     end
+  end
+
+  test "settings accepts the same whitespace-only current password as sign-in" do
+    user = users(:one)
+    user.update!(password: "   ")
+    sign_out
+    post session_path, params: { email_address: user.email_address, password: "   " }
+    assert_redirected_to root_path
+    patch settings_email_path, params: { user: { password_challenge: "   ", unconfirmed_email: "replacement@example.test" } }
+    assert_redirected_to settings_profile_path
+    patch settings_password_path, params: { user: { password_challenge: "   ", password: "replacement", password_confirmation: "replacement" } }
+    assert_redirected_to settings_profile_path
+    assert user.reload.authenticate("replacement")
   end
 
   test "empty credential changes reject rather than report success" do

@@ -64,7 +64,7 @@ class UserMailerTest < ActionMailer::TestCase
     end
   end
 
-  test "credential mail contains only fragment links and stale queued work sends nothing" do
+  test "credential mail contains only fragment links" do
     @driver.update!(unconfirmed_email: "member-change@example.test")
     reset = CredentialLinkRequest.issue!(@driver, :password_reset_v2)
     confirmation = CredentialLinkRequest.issue!(@driver, :email_confirmation_v2)
@@ -76,16 +76,21 @@ class UserMailerTest < ActionMailer::TestCase
       assert_predicate url.fragment, :present?
       assert_includes mail.text_part.body.decoded, url.to_s
     end
+  end
 
-    # The first two shapes may already be present in the queue at deployment.
-    PasswordsMailer.reset(@driver).deliver_later
-    UserMailer.with(user: @driver).email_confirmation.deliver_later
-    reset.enqueue_email
-    confirmation.enqueue_email
-    @driver.update!(password: "rotated-credential")
-    CredentialLinkRequest.issue!(@driver, :password_reset_v2)
-    CredentialLinkRequest.issue!(@driver, :email_confirmation_v2)
-    assert_no_emails { perform_enqueued_jobs }
+  CredentialLinkRequest::LIFETIMES.each_key do |kind|
+    test "queued #{kind} deliveries skip replaced credentials, including pre-release jobs" do
+      @driver.update!(unconfirmed_email: "member-change@example.test")
+      if kind == :password_reset_v2
+        PasswordsMailer.reset(@driver).deliver_later
+      else
+        UserMailer.with(user: @driver).email_confirmation.deliver_later
+      end
+      CredentialLinkRequest.issue!(@driver, kind).enqueue_email
+      @driver.update!(password: "rotated-credential")
+      CredentialLinkRequest.issue!(@driver, kind)
+      assert_no_emails { perform_enqueued_jobs }
+    end
   end
 
   test "expired signup requests are neither mailed nor retained by the cleanup" do

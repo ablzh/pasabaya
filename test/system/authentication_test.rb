@@ -11,14 +11,14 @@ class AuthenticationSystemTest < ApplicationSystemTestCase
     new_address = "confirmed@example.test"
     sign_in(user)
     visit settings_profile_path
-    confirmation = capture_emails do
+    confirmation = capture_credential_email do
       within "#email_change_form" do
         fill_in "New email address", with: new_address
         fill_in "Current password", with: "password"
         click_button "Update Email Address"
       end
       assert_text "Confirmation link sent"
-    end.sole
+    end
     assert_equal [ new_address ], confirmation.to
     Capybara.reset_sessions!
     open_account_mail(confirmation, email_confirmation_url(**UserMailer.default_url_options))
@@ -28,11 +28,11 @@ class AuthenticationSystemTest < ApplicationSystemTestCase
     assert_equal new_address, user.reload.email_address
 
     visit new_password_path
-    reset = capture_emails do
+    reset = capture_credential_email do
       fill_in "Email Address", with: new_address
       click_button "Email reset instructions"
       assert_current_path new_session_path
-    end.sole
+    end
     assert_equal [ new_address ], reset.to
     open_account_mail(reset, reset_password_url(**PasswordsMailer.default_url_options))
     assert user.reload.authenticate("password")
@@ -74,6 +74,10 @@ class AuthenticationSystemTest < ApplicationSystemTestCase
   end
 
   private
+
+  def capture_credential_email(&block)
+    capture_emails { perform_enqueued_jobs(only: CredentialLinkDeliveryJob, &block) }.sole
+  end
 
   def open_account_mail(mail, expected_url)
     anchor = Nokogiri::HTML(mail.html_part.body.decoded).at_css("a[href^='#{expected_url}#']")

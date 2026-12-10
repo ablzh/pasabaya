@@ -2,7 +2,7 @@
 
 class RequestLogFormatter < ActiveSupport::Logger::SimpleFormatter
   # Rails filters parameter hashes, but request starts, redirects and routing errors also print URLs.
-  LEGACY_LINK = %r{(/(?:passwords|email/confirmations|community_memberships/verify)/)[^/?#\s"'<>]+}
+  LEGACY_LINK = %r{(/(?:passwords|email/confirmations|community_memberships/verify|subscribers)/)[^/?#\s"'<>]+}
   LINK_FRAGMENT = %r{(/(?:passwords/reset|email/confirmation|sign_up/complete))\#[^\s"'<>]+}
   URL_QUERY = %r{(/[^\s"'<>?#]*)\?[^\s"'<>]+}
 

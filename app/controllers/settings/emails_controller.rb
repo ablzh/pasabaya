@@ -8,8 +8,8 @@ class Settings::EmailsController < Settings::BaseController
 
   def update
     attributes = email_params
-    link = with_current_password(attributes.delete(:password_challenge)) do
-      @user.assign_attributes(attributes)
+    @submitted_email = attributes[:unconfirmed_email]
+    link = with_current_password(attributes) do
       CredentialLinkRequest.issue!(@user, :email_confirmation_v2) if @user.save(context: :email_change)
     end
     if link

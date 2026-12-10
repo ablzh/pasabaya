@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_054952) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_114658) do
   create_table "account_deletion_tombstones", force: :cascade do |t|
     t.string "anonymized_email", null: false
     t.bigint "avatar_blob_id"
@@ -188,6 +188,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_054952) do
     t.index ["recipient_id", "created_at"], name: "index_notifications_on_recipient_id_and_created_at"
     t.index ["recipient_id", "read_at"], name: "index_notifications_on_recipient_id_and_read_at"
     t.index ["route_subscription_id"], name: "index_notifications_on_route_subscription_id"
+  end
+
+  create_table "pending_blob_purges", force: :cascade do |t|
+    t.integer "blob_id", null: false
+    t.string "key", null: false
+    t.string "service_name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["key"], name: "index_pending_blob_purges_on_key", unique: true
   end
 
   create_table "registration_requests", force: :cascade do |t|

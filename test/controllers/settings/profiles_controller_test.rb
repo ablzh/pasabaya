@@ -59,6 +59,45 @@ class Settings::ProfilesControllerTest < ActionDispatch::IntegrationTest
     file&.close!
   end
 
+  test "failed storage write preserves the saved profile and schedules cleanup of the partial upload" do
+    original = Vips::Image.black(2, 2).pngsave_buffer
+    @user.avatar.attach(io: StringIO.new(original), filename: "current.png", content_type: "image/png")
+    original_id = @user.avatar.blob.id
+    original_name = @user.first_name
+    service = ActiveStorage::Blob.service
+    write = service.method(:upload)
+    partial_write = ->(key, *) { write.call(key, StringIO.new("partial")); raise Errno::ENOSPC }
+
+    assert_difference("PendingBlobPurge.count", 1) do
+      with_stubbed_method(service, :upload, partial_write) do
+        patch settings_profile_url, params: { user: { first_name: "Changed", avatar: uploaded_avatar(original) } }
+      end
+    end
+    assert_response :unprocessable_content
+    assert_select "#user_avatar_error", text: /\S/
+    assert_select "#user_first_name[value='Changed']"
+    assert_equal original_name, @user.reload.first_name
+    assert_equal original_id, @user.avatar.blob.id
+    assert_equal original, @user.avatar.download
+
+    pending = PendingBlobPurge.sole
+    assert service.exist?(pending.key)
+    perform_enqueued_jobs(only: PurgeAbandonedBlobJob) { PurgeAbandonedBlobJob.sweep }
+    assert_not service.exist?(pending.key)
+  end
+
+  test "omitting the avatar keeps it and an explicitly empty avatar removes it" do
+    @user.avatar.attach(io: StringIO.new(Vips::Image.black(2, 2).pngsave_buffer), filename: "current.png", content_type: "image/png")
+    original_id = @user.avatar.blob.id
+    patch settings_profile_path, params: { user: { first_name: "Changed" } }
+    assert_redirected_to settings_profile_path
+    assert_equal original_id, @user.reload.avatar.blob.id
+
+    patch settings_profile_path, params: { user: { avatar: "" } }
+    assert_redirected_to settings_profile_path
+    assert_not @user.reload.avatar.attached?
+  end
+
   test "multipart avatars accept each supported image type and keep proxy reads accessible" do
     image = Vips::Image.black(8, 8)
     %w[jpeg png webp].each do |format|

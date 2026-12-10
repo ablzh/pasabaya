@@ -34,7 +34,8 @@ class PasswordsController < ApplicationController
     @token = submitted_token
     saved = CredentialLinkRequest.redeem(@token, :password_reset_v2) do |user|
       @user = user
-      user.replace_password(params.permit(:password, :password_confirmation))
+      user.assign_attributes(params.permit(:password, :password_confirmation))
+      user.save_password_change
     end
     return invalid_reset_link if saved.nil?
 

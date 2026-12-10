@@ -42,12 +42,35 @@ class RequestLogPrivacyTest < ActionDispatch::IntegrationTest
     assert_response :redirect
     get "/community_memberships/verify/private-membership-marker/missing"
     assert_response :not_found
+    get unsubscribe_subscriber_path("private-unsubscribe-marker")
+    assert_response :not_found
 
     assert_includes @output.string, "Started GET"
     assert_includes @output.string, "/passwords/[FILTERED]/edit"
     assert_includes @output.string, "/email/confirmations/[FILTERED]"
     assert_includes @output.string, "/community_memberships/verify/[FILTERED]/missing"
+    assert_includes @output.string, "/subscribers/[FILTERED]/unsubscribe"
     refute_match(/private-\w+-marker/, @output.string)
+  end
+
+  test "query values are available to the application and omitted from controller logs" do
+    get new_password_path, params: { q: "private-search-marker", filters: { origin: "private-origin-marker" } }
+    assert_response :success
+    assert_equal "private-search-marker", request.params[:q]
+    assert_includes @output.string, "PasswordsController#new"
+    assert_includes @output.string, "?[FILTERED]"
+    refute_match(/private-\w+-marker/, @output.string)
+  end
+
+  test "invalid JSON produces a diagnostic without logging input bytes or parser excerpts" do
+    @sink.level = :debug
+    public_errors = Rails.application.env_config.merge("action_dispatch.show_detailed_exceptions" => false)
+    with_stubbed_method(Rails.application, :env_config, public_errors) do
+      post passwords_path, params: '{"private-json-marker":}', headers: { "CONTENT_TYPE" => "application/json" }
+    end
+    assert_response :bad_request
+    assert_includes @output.string, "Error occurred while parsing request parameters"
+    assert_not_includes @output.string, "private-json-marker"
   end
 
   test "unfiltered URL strings in redirects and error messages are safe at the production sink" do

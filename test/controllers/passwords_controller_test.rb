@@ -11,7 +11,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
   test "create" do
     post passwords_path, params: { email_address: @user.email_address }
     assert_response :see_other
-    assert_enqueued_email_with PasswordsMailer, :reset, args: [ @user.credential_link_requests.sole.id ]
+    assert_enqueued_with job: CredentialLinkDeliveryJob, args: [ @user.credential_link_requests.sole.id ]
     assert_redirected_to new_session_path
 
     follow_redirect!
@@ -20,7 +20,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
 
   test "create for an unknown user redirects but sends no mail" do
     post passwords_path, params: { email_address: "missing-user@example.com" }
-    assert_enqueued_emails 0
+    assert_no_enqueued_jobs only: CredentialLinkDeliveryJob
     assert_redirected_to new_session_path
 
     follow_redirect!

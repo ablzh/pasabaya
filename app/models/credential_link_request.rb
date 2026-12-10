@@ -67,10 +67,7 @@ class CredentialLinkRequest < ApplicationRecord
   def enqueue_email
     return false unless current?
 
-    delivery = email_confirmation_v2? ? UserMailer.email_confirmation(id) : PasswordsMailer.reset(id)
-    raise ActiveJob::EnqueueError unless delivery.deliver_later
-
-    self.class.where(id: id).update_all(email_enqueue_pending: false)
+    raise ActiveJob::EnqueueError unless CredentialLinkDeliveryJob.perform_later(id)
     true
   rescue ActiveJob::EnqueueError, SolidQueue::Job::EnqueueError => error
     Rails.logger.error("Credential email enqueue failed request_id=#{id} error=#{error.class.name}")

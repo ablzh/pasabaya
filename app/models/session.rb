@@ -9,7 +9,7 @@ class Session < ApplicationRecord
 
   def verify_current_credentials
     account = User.lock.find(user_id)
-    if account.deleted? || account.password_digest != user.password_digest
+    if account.deleted? || account.password_digest != user.password_digest || account.email_address != user.email_address
       errors.add(:base, "Sign in again with the current credentials.")
       throw :abort
     end

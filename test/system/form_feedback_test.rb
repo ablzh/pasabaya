@@ -269,6 +269,14 @@ class FormFeedbackSystemTest < ApplicationSystemTestCase
     assert_text "Profile updated successfully."
     refute_equal original.id, user.reload.avatar.blob.id
     assert_equal File.binread(image.path), user.avatar.download
+    visit settings_profile_path
+    fill_in "First Name", with: "Updated"
+    click_button "Save Profile Changes"
+    assert_text "Profile updated successfully."
+    assert_equal File.binread(image.path), user.reload.avatar.download
+    click_button "Remove avatar"
+    assert_no_button "Remove avatar"
+    assert_not user.reload.avatar.attached?
   ensure
     image&.close!
     invalid&.close! unless invalid&.closed?

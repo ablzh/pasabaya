@@ -33,10 +33,12 @@ class Email::ConfirmationsControllerTest < ActionDispatch::IntegrationTest
     get settings_profile_path
     assert_response :success
     assert_includes css_select("#email_change_form").sole.text, @user.unconfirmed_email
+    assert_select "#email_change_user_unconfirmed_email[value=?]", @user.unconfirmed_email
     travel 8.days do
       get settings_profile_path
       assert_response :success
       assert_not_includes css_select("#email_change_form").sole.text, @user.unconfirmed_email
+      assert_empty css_select("#email_change_user_unconfirmed_email").sole["value"].to_s
     end
   end
 

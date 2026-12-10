@@ -182,7 +182,9 @@ assume a repository host change applies network restrictions.
    email change, sign in and submit the address and current password again in
    Settings. Disable click tracking or URL rewriting for account mail. Verify
    the recurring `maintain_credential_link_requests` task is running every
-   minute to retry failed mail enqueues and clear expired requests.
+   minute to retry pending deliveries and clear expired requests. Delivery jobs
+   run one at a time per request and clear its pending flag after SMTP accepts
+   the message. A worker exit between acceptance and acknowledgement can resend it.
 3. **Check both account flows with an operator-controlled mailbox.** Check HTML
    and plain-text mail. Opening a fresh link must leave the account untouched.
    Complete a reset and a new email confirmation, check that each link works
@@ -210,8 +212,10 @@ assume a repository host change applies network restrictions.
    old upload writer has stopped. To enable the scheduled sweep, set
    `PURGE_ABANDONED_UPLOADS=1` in the deploying environment and redeploy. Omit
    the setting or use `0` and redeploy to return to reporting. The daily 04:00
-   Manila sweep queues at most 250 of the oldest candidates. Physical deletes
-   already committed in the database can finish on retry. SQLite databases,
+   Manila sweep queues at most 250 of the oldest candidates. It also resumes
+   interrupted physical deletes from `pending_blob_purges`, even in reporting
+   mode. Each row records the storage key and service until the original and
+   its variants have been removed. SQLite databases,
    deletion records and uploads share infrastructure. Never purge by filesystem
    age or directory size.
 

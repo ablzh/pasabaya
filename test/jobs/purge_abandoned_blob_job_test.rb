@@ -72,7 +72,7 @@ class PurgeAbandonedBlobJobTest < ActiveJob::TestCase
     assert @service.exist?(blob.key)
   end
 
-  test "disk failure after blob destruction retries using saved coordinates and preserves unrelated variants" do
+  test "a sweep recovers interrupted disk deletion even when the queued retry was lost and cleanup is disabled" do
     blob = upload
     args = coordinates(blob)
     own_variant = "variants/#{blob.key}/thumb"
@@ -84,12 +84,15 @@ class PurgeAbandonedBlobJobTest < ActiveJob::TestCase
     end
     assert_not ActiveStorage::Blob.exists?(blob.id)
     assert @service.exist?(blob.key)
+    assert PendingBlobPurge.exists?(key: blob.key)
 
+    clear_enqueued_jobs
     ENV.delete("PURGE_ABANDONED_UPLOADS")
-    perform_enqueued_jobs(only: PurgeAbandonedBlobJob)
+    perform_enqueued_jobs(only: PurgeAbandonedBlobJob) { PurgeAbandonedBlobJob.sweep }
     assert_not @service.exist?(blob.key)
     assert_not @service.exist?(own_variant)
     assert @service.exist?(sibling_variant)
+    assert_not PendingBlobPurge.exists?(key: blob.key)
     assert_nothing_raised { PurgeAbandonedBlobJob.perform_now(*args) }
   ensure
     @service.delete(sibling_variant) if sibling_variant
