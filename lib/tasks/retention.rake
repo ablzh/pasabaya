@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
 namespace :retention do
+  desc "Report abandoned upload candidates and recorded bytes without removing files"
+  task abandoned_uploads: :environment do
+    puts PurgeAbandonedBlobJob.report
+  end
+
   desc "Initialize an empty deletion registry on a new installation only (never after restoring a backup)"
   task initialize_registry: :environment do
     Users::DeletionRegistry.initialize!

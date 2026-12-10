@@ -35,6 +35,9 @@ production:
     class: PurgeOldChatMessagesJob
     queue: default
     schedule: every day at 3am
+  sweep_abandoned_uploads:
+    command: "PurgeAbandonedBlobJob.sweep"
+    schedule: every day at 4am
   sweep_trip_audits:
     class: TripAuditRecoveryJob
     schedule: every hour at minute 30
