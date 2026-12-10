@@ -29,7 +29,7 @@ class ChatDeadlineTransitionsTest < ApplicationSystemTestCase
   end
 
   test "canceled discussion updates its coordination notice when messaging ends" do
-    page.driver.resize(320, 420)
+    page.current_window.resize_to(320, 420)
     @ride.update_columns(status: RidePost.statuses[:canceled], canceled_at: 24.hours.ago + 8.seconds)
     visit ride_post_path(@ride, tab: "chat")
     notice = find("[data-chat-scroll-target='coordinationNotice']").text

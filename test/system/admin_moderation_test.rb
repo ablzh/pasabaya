@@ -48,7 +48,7 @@ class AdminModerationSystemTest < ApplicationSystemTestCase
     page.driver.browser.resize(width: 390, height: 844)
     assert_selector "h1", text: "Incident ##{incident.id}"
     assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth"), "Admin case should fit a mobile viewport"
-    page.driver.resize(320, 844)
+    page.current_window.resize_to(320, 844)
     assert page.evaluate_script("document.documentElement.scrollWidth <= innerWidth"), "Admin navigation must scroll inside its own row"
     nav = find("nav[aria-label='Administration']")
     nav.execute_script("this.scrollLeft = this.scrollWidth")

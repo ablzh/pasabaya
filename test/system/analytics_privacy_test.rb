@@ -121,7 +121,7 @@ class AnalyticsPrivacyTest < ApplicationSystemTestCase
         raise Capybara::ExpectationNotMet, "Waiting for the expected public pageviews"
       end
     end
-    page.driver.wait_for_network_idle
+    page.driver.browser.network.wait_for_idle
     assert_equal paths, @analytics_requests.map { |request| request.fetch(:parameters).fetch("p") }
     assert_empty @sdk_requests, "The third-party SDK must never load"
   end

@@ -3,7 +3,7 @@ require "application_system_test_case"
 class HomeNavigationsTest < ApplicationSystemTestCase
   test "homepage guides work on phone and desktop and preserve regular ride intent through sign in" do
     [ [ 320, "light" ], [ 1440, "dark" ] ].each do |width, theme|
-      page.driver.resize(width, width < 768 ? 844 : 1024)
+      page.current_window.resize_to(width, width < 768 ? 844 : 1024)
       visit root_path
       page.execute_script("localStorage.setItem('theme', arguments[0]); document.documentElement.classList.toggle('dark', arguments[0] === 'dark'); document.documentElement.style.colorScheme = arguments[0]", theme)
       assert_selector "#origin_id-ts-control"

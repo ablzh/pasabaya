@@ -5,7 +5,7 @@ class RouteSearchesTest < ApplicationSystemTestCase
     # Exercise wrapping/truncation with realistic long labels using only isolated fixtures.
     locations(:one).update!(name: "Manila — Metro Manila meeting point")
     [ [ 320, "light" ], [ 1440, "dark" ] ].product([ :home, :board ]).each do |(width, theme), surface|
-      page.driver.resize(width, width < 768 ? 844 : 1024)
+      page.current_window.resize_to(width, width < 768 ? 844 : 1024)
       visit(surface == :home ? root_path : ride_posts_path)
       set_theme(theme)
       assert_selector "#origin_id-ts-control"

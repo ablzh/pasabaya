@@ -4,7 +4,7 @@ class ToastInteractionTest < ApplicationSystemTestCase
   test "notifications leave account navigation usable on phone and desktop" do
     sign_in(users(:one))
     [ 320, 1400 ].each do |width|
-      page.driver.resize(width, 844)
+      page.current_window.resize_to(width, 844)
       visit root_path
       page.execute_script <<~JS
         Stimulus.getControllerForElementAndIdentifier(document.getElementById('toast-container'), 'toast').autoDismissDurationValue = 60000;
@@ -19,7 +19,7 @@ class ToastInteractionTest < ApplicationSystemTestCase
   end
 
   test "toast stacks fit phone and desktop and support expansion dismissal and actions" do
-    page.driver.resize(320, 844)
+    page.current_window.resize_to(320, 844)
     visit root_path
     page.execute_script <<~JS
       Stimulus.getControllerForElementAndIdentifier(document.getElementById('toast-container'), 'toast').autoDismissDurationValue = 60000;
@@ -43,7 +43,7 @@ class ToastInteractionTest < ApplicationSystemTestCase
       raise Capybara::ExpectationNotMet unless expanded
     end
     assert_surface_bounds
-    page.driver.resize(1440, 900)
+    page.current_window.resize_to(1440, 900)
     assert_surface_bounds
     page.execute_script('document.querySelector(".toast-item[data-front=\"true\"] button[aria-label=\"Dismiss notification\"]").focus()')
     page.driver.browser.keyboard.type(:Enter)
@@ -68,7 +68,7 @@ class ToastInteractionTest < ApplicationSystemTestCase
   end
 
   test "keyboard navigation reaches every toast action and activates an older notification" do
-    page.driver.resize(320, 844)
+    page.current_window.resize_to(320, 844)
     visit root_path
     page.execute_script <<~JS
       Stimulus.getControllerForElementAndIdentifier(document.getElementById('toast-container'), 'toast').autoDismissDurationValue = 60000;

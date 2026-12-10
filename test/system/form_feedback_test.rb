@@ -38,7 +38,7 @@ class FormFeedbackSystemTest < ApplicationSystemTestCase
   test "error summaries fit phone and desktop with valid focus targets" do
     sign_in(users(:one))
     [ 320, 1440 ].each do |width|
-      page.driver.resize(width, 900)
+      page.current_window.resize_to(width, 900)
       visit new_ride_post_path
       fill_in "ride_post_notes", with: "Retained note"
       click_button "Publish ride"
@@ -55,7 +55,7 @@ class FormFeedbackSystemTest < ApplicationSystemTestCase
 
   test "credential feedback stays in the failed form and clears passwords after rejection" do
     sign_in(users(:one))
-    page.driver.resize(320, 900)
+    page.current_window.resize_to(320, 900)
     visit settings_profile_path
     fill_in "password_change_user_password_challenge", with: "incorrect"
     fill_in "password_change_user_password", with: "new-fixture-password"
@@ -165,7 +165,7 @@ class FormFeedbackSystemTest < ApplicationSystemTestCase
 
   test "route pickers preserve IDs and reopen through repeated create and edit failures" do
     sign_in(users(:one))
-    page.driver.resize(390, 844)
+    page.current_window.resize_to(390, 844)
     visit new_ride_post_path
     choose_city("ride_post_origin_id", "Manila")
     choose_city("ride_post_destination_id", "Makati")

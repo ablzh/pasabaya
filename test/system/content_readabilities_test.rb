@@ -104,7 +104,7 @@ class ContentReadabilitiesTest < ApplicationSystemTestCase
     [ :pending, :accepted ].each do |status|
       bookings(:one).update_columns(status: Booking.statuses[status], accepted_at: status == :accepted ? 1.hour.ago : nil)
       [ 320, 1440 ].each do |width|
-        page.driver.resize(width, 900)
+        page.current_window.resize_to(width, 900)
         visit ride_post_path(ride_posts(:one))
         within ".passenger-booking-content" do
           assert_button(status == :pending ? "Cancel Request" : "Cancel Booking")
