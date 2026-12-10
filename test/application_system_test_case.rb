@@ -15,6 +15,11 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     browser_options: { "no-sandbox" => nil }
   }
 
+  setup do
+    # Page navigation should finish even when the embedded video provider is slow.
+    page.driver.browser.page.command("Network.setBlockedURLs", urls: [ "https://www.youtube.com/embed/*" ])
+  end
+
   private
 
   def sign_in(user)
