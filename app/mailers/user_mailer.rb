@@ -21,9 +21,12 @@ class UserMailer < ApplicationMailer
     end
   end
 
-  def email_confirmation
-    @user = params[:user]
-    @token = @user.generate_token_for(:email_confirmation)
+  def email_confirmation(request_id = nil)
+    request = CredentialLinkRequest.for_delivery(request_id, :email_confirmation_v2)
+    return unless request
+
+    @user = request.user
+    @confirmation_url = email_confirmation_url(anchor: request.generate_token_for(:email_confirmation_v2))
 
     mail(
       to: @user.unconfirmed_email,

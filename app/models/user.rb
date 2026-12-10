@@ -9,7 +9,9 @@ class User < ApplicationRecord
 
   validate :registration_attestation, on: :registration
 
-  has_secure_password
+  has_secure_password reset_token: false
+  has_many :credential_link_requests, dependent: :delete_all
+  after_update -> { credential_link_requests.password_reset_v2.delete_all }, if: :saved_change_to_email_address?
   validates :password, :password_confirmation, presence: true, on: %i[password_change password_reset]
   validates :unconfirmed_email, presence: true, on: :email_change
   has_many :sessions, dependent: :destroy
@@ -187,6 +189,7 @@ class User < ApplicationRecord
     self.unconfirmed_email = nil
     return false unless save(context: keep_session ? :password_change : :password_reset)
 
+    credential_link_requests.email_confirmation_v2.delete_all
     revoked_sessions = keep_session ? sessions.where.not(id: keep_session.id) : sessions
     revoked_sessions.find_each(&:destroy!)
     true
@@ -195,12 +198,12 @@ class User < ApplicationRecord
   # UPDATE EMAIL
 
   # 1. Validations for new email (optional/format check)
-  validates :unconfirmed_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
-  validate :unconfirmed_email_uniqueness
+  validates :unconfirmed_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true, if: :will_save_change_to_unconfirmed_email?
+  validate :unconfirmed_email_uniqueness, if: -> { validation_context == :email_change || will_save_change_to_unconfirmed_email? }
 
-  # 3. Token generator for email confirmation (expires in 7 days)
-  generates_token_for :email_confirmation, expires_in: 7.days do
-    unconfirmed_email
+  def pending_email_confirmation?
+    unconfirmed_email_in_database.present? && credential_link_requests.email_confirmation_v2
+      .where("created_at > ?", CredentialLinkRequest::LIFETIMES.fetch(:email_confirmation_v2).ago).exists?
   end
 
   # 4. Confirmation method

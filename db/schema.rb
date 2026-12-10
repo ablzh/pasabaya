@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_005831) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_054952) do
   create_table "account_deletion_tombstones", force: :cascade do |t|
     t.string "anonymized_email", null: false
     t.bigint "avatar_blob_id"
@@ -112,6 +112,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_005831) do
     t.index ["community_id"], name: "index_community_memberships_on_community_id"
     t.index ["institutional_email"], name: "index_community_memberships_on_institutional_email_active", unique: true, where: "verified_at IS NOT NULL AND revoked_at IS NULL"
     t.index ["user_id", "community_id"], name: "index_community_memberships_on_user_id_and_community_id", unique: true
+  end
+
+  create_table "credential_link_requests", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.integer "kind", null: false
+    t.string "credential_fingerprint", null: false
+    t.boolean "email_enqueue_pending", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["id"], name: "index_credential_links_awaiting_enqueue", where: "email_enqueue_pending = 1"
+    t.index ["kind", "created_at"], name: "index_credential_link_requests_on_kind_and_created_at"
+    t.index ["user_id", "kind"], name: "index_credential_link_requests_on_user_id_and_kind", unique: true
   end
 
   create_table "locations", force: :cascade do |t|
@@ -343,6 +355,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_005831) do
   add_foreign_key "chat_read_states", "users", on_delete: :cascade
   add_foreign_key "community_memberships", "communities"
   add_foreign_key "community_memberships", "users"
+  add_foreign_key "credential_link_requests", "users", on_delete: :cascade
   add_foreign_key "locations", "locations", column: "parent_id"
   add_foreign_key "no_show_incident_decisions", "no_show_incidents"
   add_foreign_key "no_show_incident_decisions", "users", column: "reviewer_id", on_delete: :nullify

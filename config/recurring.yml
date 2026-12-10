@@ -10,6 +10,9 @@
 #     schedule: at 5am every day
 
 production:
+  maintain_credential_link_requests:
+    command: "CredentialLinkRequest.maintain!"
+    schedule: every minute
   purge_expired_registration_requests:
     command: "RegistrationRequest.purge_expired!"
     schedule: every 15 minutes

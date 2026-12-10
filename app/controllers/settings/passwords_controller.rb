@@ -7,7 +7,7 @@ class Settings::PasswordsController < Settings::BaseController
     if saved
       redirect_to settings_profile_path, notice: "Password changed successfully.", status: :see_other
     else
-      render "settings/profiles/show", status: :unprocessable_content
+      render "settings/profiles/show", formats: [ :html ], status: :unprocessable_content
     end
   end
 

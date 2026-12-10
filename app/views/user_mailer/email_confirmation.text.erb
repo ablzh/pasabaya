@@ -3,7 +3,7 @@ Hi <%= @user.first_name %>,
 You recently requested to update your email address on Pasabaya.app.
 
 To complete the change and verify this email, please click the link below:
-<%= email_confirmation_url(token: @token) %>
+<%= @confirmation_url %>
 The link is valid for 7 days.
 
 (If you didn't request this change, you can safely ignore this email. Your account is secure.)

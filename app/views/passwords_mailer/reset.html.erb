@@ -111,14 +111,14 @@
 
           <!-- Reset Button -->
           <div style="text-align: left;">
-            <%= link_to "Reset Password", edit_password_url(@user.password_reset_token), class: "btn-link" %>
+            <%= link_to "Reset Password", @reset_url, class: "btn-link" %>
           </div>
 
           <!-- Expiration Notice -->
           <div class="card">
             <h3 class="card-title">Expiration Notice</h3>
             <p class="card-text">
-              For security reasons, this password reset link will expire in <%= distance_of_time_in_words(0, @user.password_reset_token_expires_in) %>. After that, you will need to request a new link.
+              This link expires <%= distance_of_time_in_words(0, CredentialLinkRequest::LIFETIMES.fetch(:password_reset_v2)) %> after your original reset request. If it has expired, request a new link.
             </p>
           </div>
 

@@ -64,6 +64,30 @@ class UserMailerTest < ActionMailer::TestCase
     end
   end
 
+  test "credential mail contains only fragment links and stale queued work sends nothing" do
+    @driver.update!(unconfirmed_email: "member-change@example.test")
+    reset = CredentialLinkRequest.issue!(@driver, :password_reset_v2)
+    confirmation = CredentialLinkRequest.issue!(@driver, :email_confirmation_v2)
+    [ [ PasswordsMailer.reset(reset.id), reset_password_path, @driver.email_address ],
+      [ UserMailer.email_confirmation(confirmation.id), email_confirmation_path, @driver.unconfirmed_email ] ].each do |mail, path, email|
+      assert_equal [ email ], mail.to
+      url = URI(Nokogiri::HTML.fragment(mail.html_part.body.decoded).css("a[href]").find { |a| URI(a["href"]).path == path }["href"])
+      assert_nil url.query
+      assert_predicate url.fragment, :present?
+      assert_includes mail.text_part.body.decoded, url.to_s
+    end
+
+    # The first two shapes may already be present in the queue at deployment.
+    PasswordsMailer.reset(@driver).deliver_later
+    UserMailer.with(user: @driver).email_confirmation.deliver_later
+    reset.enqueue_email
+    confirmation.enqueue_email
+    @driver.update!(password: "rotated-credential")
+    CredentialLinkRequest.issue!(@driver, :password_reset_v2)
+    CredentialLinkRequest.issue!(@driver, :email_confirmation_v2)
+    assert_no_emails { perform_enqueued_jobs }
+  end
+
   test "expired signup requests are neither mailed nor retained by the cleanup" do
     request = RegistrationRequest.create!(email_address: "expired@example.test")
     UserMailer.registration_link(request.id).deliver_later

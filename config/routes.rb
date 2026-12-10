@@ -51,7 +51,11 @@ Rails.application.routes.draw do
   get "community_memberships/verify/:token", to: "community_memberships#verify", as: :verify_community_membership
 
   resource :session, only: [ :new, :create, :destroy ]
-  resources :passwords, param: :token, only: [ :new, :create, :edit, :update ]
+  resources :passwords, only: [ :new, :create ]
+  get "passwords/reset", to: "passwords#edit", as: :reset_password
+  post "passwords/reset", to: "passwords#update"
+  get "passwords/:token/edit", to: "passwords#obsolete"
+  match "passwords/:token", to: "passwords#obsolete", via: [ :put, :patch ]
 
   namespace :settings do
     resource :profile, only: [ :show, :update ]
@@ -61,7 +65,8 @@ Rails.application.routes.draw do
   end
 
   namespace :email do
-    resources :confirmations, param: :token, only: [ :show ]
+    resource :confirmation, only: [ :show, :create ]
+    get "confirmations/:token", to: "confirmations#obsolete"
   end
 
   get "sitemap.xml", to: "sitemaps#show", as: :sitemap, defaults: { format: :xml }

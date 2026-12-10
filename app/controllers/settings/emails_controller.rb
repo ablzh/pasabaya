@@ -8,15 +8,18 @@ class Settings::EmailsController < Settings::BaseController
 
   def update
     attributes = email_params
-    saved = with_current_password(attributes.delete(:password_challenge)) do
+    link = with_current_password(attributes.delete(:password_challenge)) do
       @user.assign_attributes(attributes)
-      @user.save(context: :email_change)
+      CredentialLinkRequest.issue!(@user, :email_confirmation_v2) if @user.save(context: :email_change)
     end
-    if saved
-      UserMailer.with(user: @user).email_confirmation.deliver_later
-      redirect_to settings_profile_path, notice: "Confirmation link sent to #{@user.unconfirmed_email}.", status: :see_other
+    if link
+      if link.enqueue_email
+        redirect_to settings_profile_path, notice: "Confirmation link sent to #{@user.unconfirmed_email}.", status: :see_other
+      else
+        redirect_to settings_profile_path, alert: "Email delivery is delayed. We’ll retry while your confirmation link is valid.", status: :see_other
+      end
     else
-      render "settings/profiles/show", status: :unprocessable_content
+      render "settings/profiles/show", formats: [ :html ], status: :unprocessable_content
     end
   end
 

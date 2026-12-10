@@ -101,7 +101,7 @@
 
       <div class="text-sm text-neutral-600 dark:text-neutral-400">
         Current email: <strong class="text-neutral-800 dark:text-neutral-200"><%= @user.email_address %></strong>
-        <% if @user.unconfirmed_email_was.present? %>
+        <% if @user.pending_email_confirmation? %>
           <%= render Alert::Component.new(title: "Verification Pending", description: safe_join(["Pending verification: ", tag.strong(@user.unconfirmed_email_was)]), variant: :warning, classes: "mt-2") %>
         <% end %>
       </div>

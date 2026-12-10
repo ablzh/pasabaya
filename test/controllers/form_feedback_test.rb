@@ -55,7 +55,7 @@ class FormFeedbackTest < ActionDispatch::IntegrationTest
       [ {}, { password_challenge: nil }, { password_challenge: false }, { password_challenge: [] },
         { password_challenge: "" }, { password_challenge: "incorrect" } ].each do |challenge|
         assert_no_enqueued_emails do
-          patch url, params: { user: change.merge(challenge) }, as: :json, headers: { "Accept" => "text/html" }
+          patch url, params: { user: change.merge(challenge) }, as: :json
         end
         assert_response :unprocessable_content
         assert_equal [ original_digest, "pending@example.test", original_sessions ],
@@ -113,8 +113,8 @@ class FormFeedbackTest < ActionDispatch::IntegrationTest
 
   test "password reset feedback remains in the form with no password values or duplicate flash" do
     delete session_url
-    token = users(:one).password_reset_token
-    put password_url(token), params: { password: "new-secret", password_confirmation: "different-secret" }
+    token = CredentialLinkRequest.issue!(users(:one), :password_reset_v2).generate_token_for(:password_reset_v2)
+    post reset_password_url, params: { token: token, password: "new-secret", password_confirmation: "different-secret" }
     assert_response :unprocessable_content
     assert_select "#password_confirmation_error", text: /\S/
     assert_select "input[type=password][value]", count: 0

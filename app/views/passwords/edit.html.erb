@@ -1,9 +1,12 @@
+<% turbo_exempts_page_from_cache %>
 <div class="mx-auto md:w-2/3 w-full">
 
 
   <h1 class="font-bold text-4xl">Update your password</h1>
 
-  <%= form_with url: password_path(params[:token]), method: :put, id: "password_reset_form", class: "space-y-6" do |form| %>
+  <noscript><p>Enable JavaScript and reopen the link from your email.</p></noscript>
+  <%= form_with url: reset_password_path, id: "password_reset_form", class: "space-y-6", data: { controller: "credential-link", action: "hashchange@window->credential-link#readFragment turbo:before-cache@document->credential-link#clear" } do |form| %>
+    <%= hidden_field_tag :token, @token, id: "password_reset_token", data: { credential_link_target: "token" } %>
     <%= render Forms::ErrorSummary::Component.new(record: @user, form: form, title: "Your password wasn’t reset. Check the highlighted fields.") %>
     <% if @user.errors.any? %>
       <p class="text-sm text-neutral-600 dark:text-neutral-400">Re-enter both password fields before submitting again.</p>
@@ -27,7 +30,7 @@
     <% end %>
 
     <div class="pt-2">
-      <%= form.submit "Save", class: "w-full sm:w-auto text-center rounded-xl px-5 py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium cursor-pointer shadow-sm transition-all text-sm" %>
+      <%= form.submit "Save", id: "password_reset_submit", class: "w-full sm:w-auto text-center rounded-xl px-5 py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium cursor-pointer shadow-sm transition-all text-sm" %>
     </div>
   <% end %>
 </div>

@@ -1,0 +1,10 @@
+<% turbo_exempts_page_from_cache %>
+<div class="mx-auto md:w-2/3 w-full">
+  <h1 class="font-bold text-4xl">Confirm your new email address</h1>
+  <p>Confirm only if you requested this email change.</p>
+  <noscript><p>Enable JavaScript and reopen the link from your email.</p></noscript>
+  <%= form_with url: email_confirmation_path, id: "email_confirmation_form", data: { controller: "credential-link", action: "hashchange@window->credential-link#readFragment turbo:before-cache@document->credential-link#clear" } do %>
+    <%= hidden_field_tag :token, nil, id: "email_confirmation_token", data: { credential_link_target: "token" } %>
+    <%= render Buttons::Component.new(text: "Confirm email address", id: "confirm_email_submit", type: "submit") %>
+  <% end %>
+</div>

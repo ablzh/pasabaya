@@ -24,7 +24,7 @@ class PublicAnalyticsTest < ActionDispatch::IntegrationTest
 
   test "authentication and detail pages never opt in to production analytics" do
     with_stubbed_method(Rails.env, :production?, true) do
-      [ new_session_path, sign_up_path, new_password_path, edit_password_path(users(:one).password_reset_token),
+      [ new_session_path, sign_up_path, new_password_path, reset_password_path, email_confirmation_path,
         ride_post_path(ride_posts(:one)), community_path(communities(:one)) ].each do |path|
         get path
         assert_response :success
@@ -43,7 +43,8 @@ class PublicAnalyticsTest < ActionDispatch::IntegrationTest
 
   test "an invalid password reset submission does not opt in to analytics" do
     with_stubbed_method(Rails.env, :production?, true) do
-      put password_path(users(:one).password_reset_token), params: { password: "different", password_confirmation: "mismatch" }
+      token = CredentialLinkRequest.issue!(users(:one), :password_reset_v2).generate_token_for(:password_reset_v2)
+      post reset_password_path, params: { token: token, password: "different", password_confirmation: "mismatch" }
       assert_response :unprocessable_content
       assert_select "meta[name='analytics-page']", count: 0
       assert_select "script[src*='gc.zgo.at']", count: 0
