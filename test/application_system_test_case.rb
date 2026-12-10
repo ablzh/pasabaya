@@ -12,13 +12,12 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   driven_by :cuprite, screen_size: [ 1400, 1400 ], options: {
     process_timeout: 15,
     timeout: 10,
-    browser_options: { "no-sandbox" => nil }
+    browser_options: {
+      "no-sandbox" => nil,
+      # Page navigation should finish even when the embedded video provider is slow.
+      "host-resolver-rules" => "MAP www.youtube.com ~NOTFOUND, MAP *.youtube.com ~NOTFOUND"
+    }
   }
-
-  setup do
-    # Page navigation should finish even when the embedded video provider is slow.
-    page.driver.browser.page.command("Network.setBlockedURLs", urls: [ "https://www.youtube.com/embed/*" ])
-  end
 
   private
 
