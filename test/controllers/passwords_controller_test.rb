@@ -51,6 +51,24 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
     assert_notice "Password has been reset"
   end
 
+  test "only successful recovery cancels a pending email and every session" do
+    @user.update!(unconfirmed_email: "pending@example.test")
+    session = @user.sessions.create!
+    token = @user.password_reset_token
+    put password_path(token), params: { password: "new-password", password_confirmation: "incorrect" }
+    assert_response :unprocessable_content
+    assert_equal "pending@example.test", @user.reload.unconfirmed_email
+    assert @user.sessions.exists?(session.id)
+
+    with_stubbed_method(ActionCable.server, :broadcast, ->(*) { raise ActiveRecord::ConnectionNotEstablished }) do
+      put password_path(token), params: { password: "new-password", password_confirmation: "new-password" }
+    end
+    assert_redirected_to new_session_path
+    assert @user.reload.authenticate("new-password")
+    assert_nil @user.unconfirmed_email
+    assert_empty @user.sessions
+  end
+
   test "update succeeds with unchanged legacy invalid facebook_profile_url" do
     @user.update_columns(facebook_profile_url: "http://legacy.facebook.com/outdated:8080")
     token = @user.password_reset_token

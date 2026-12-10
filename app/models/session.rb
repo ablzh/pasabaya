@@ -1,20 +1,24 @@
 class Session < ApplicationRecord
   belongs_to :user
 
-  before_create :reject_deleted_account
+  before_create :verify_current_credentials
 
   after_destroy_commit :disconnect_live_connections
 
   private
 
-  def reject_deleted_account
-    if User.lock.find(user_id).deleted?
-      errors.add(:base, "This account has been deleted.")
+  def verify_current_credentials
+    account = User.lock.find(user_id)
+    if account.deleted? || account.password_digest != user.password_digest
+      errors.add(:base, "Sign in again with the current credentials.")
       throw :abort
     end
   end
 
   def disconnect_live_connections
     ActionCable.server.remote_connections.where(current_user: user, current_session: self).disconnect(reconnect: false)
+  rescue StandardError => error
+    # Revocation has committed. Each channel rechecks this session before transmitting.
+    Rails.logger.warn("Session disconnect broadcast failed error=#{error.class.name}")
   end
 end

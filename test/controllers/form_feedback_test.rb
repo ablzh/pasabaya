@@ -13,7 +13,6 @@ class FormFeedbackTest < ActionDispatch::IntegrationTest
     assert_select "[data-form-errors-summary] h2", text: /\S/
     assert_select "#password_change_user_password_challenge[aria-invalid='true'][aria-describedby~='password_change_user_password_challenge_error']"
     assert_select "#password_change_user_password_challenge_error", text: /\S/
-    assert_select "#password_change_user_password_confirmation_error", text: /\S/
     assert_select "#email_change_user_password_challenge[aria-invalid]", count: 0
     assert_select "input[type=password][value]", count: 0
   end
@@ -34,14 +33,35 @@ class FormFeedbackTest < ActionDispatch::IntegrationTest
   end
 
   test "email errors retain the address and do not highlight the password-change form" do
-    patch settings_email_url, params: { user: { password_challenge: "wrong-secret", unconfirmed_email: "not-an-email" } }
+    patch settings_email_url, params: { user: { password_challenge: "password", unconfirmed_email: "not-an-email" } }
     assert_response :unprocessable_content
     assert_select "#email_change_user_unconfirmed_email[value='not-an-email'][aria-invalid='true']"
     assert_select "#email_change_user_unconfirmed_email_error", text: /\S/
-    assert_select "#email_change_user_password_challenge_error", text: /\S/
     assert_select "#password_change_user_password_challenge[aria-invalid]", count: 0
     assert_select "[data-form-errors-summary]", count: 1
     assert_select "input[type=password][value]", count: 0
+  end
+
+  test "both credential changes require the current password and preserve state on rejection" do
+    user = users(:one)
+    user.update!(unconfirmed_email: "pending@example.test")
+    original_digest = user.password_digest
+    original_sessions = user.sessions.pluck(:id)
+    changes = [
+      [ settings_password_url, { password: "replacement", password_confirmation: "replacement" } ],
+      [ settings_email_url, { unconfirmed_email: "replacement@example.test" } ]
+    ]
+    changes.each do |url, change|
+      [ {}, { password_challenge: nil }, { password_challenge: false }, { password_challenge: [] },
+        { password_challenge: "" }, { password_challenge: "incorrect" } ].each do |challenge|
+        assert_no_enqueued_emails do
+          patch url, params: { user: change.merge(challenge) }, as: :json, headers: { "Accept" => "text/html" }
+        end
+        assert_response :unprocessable_content
+        assert_equal [ original_digest, "pending@example.test", original_sessions ],
+          [ user.reload.password_digest, user.unconfirmed_email, user.sessions.pluck(:id) ]
+      end
+    end
   end
 
   test "empty credential changes reject rather than report success" do

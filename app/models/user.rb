@@ -181,6 +181,17 @@ class User < ApplicationRecord
   end
 
 
+  # Call with the current credentials locked, after verifying the challenge or recovery proof.
+  def replace_password(attributes, keep_session: nil)
+    assign_attributes(attributes)
+    self.unconfirmed_email = nil
+    return false unless save(context: keep_session ? :password_change : :password_reset)
+
+    revoked_sessions = keep_session ? sessions.where.not(id: keep_session.id) : sessions
+    revoked_sessions.find_each(&:destroy!)
+    true
+  end
+
   # UPDATE EMAIL
 
   # 1. Validations for new email (optional/format check)

@@ -62,7 +62,6 @@ class FormFeedbackSystemTest < ApplicationSystemTestCase
     fill_in "password_change_user_password_confirmation", with: "different-fixture-password"
     click_button "Update Password"
     assert_selector "#password_change_user_password_challenge_error"
-    assert_selector "#password_change_user_password_confirmation_error"
     assert_selector "[data-form-errors-summary]", count: 1
     assert_no_selector "#email_change_user_password_challenge[aria-invalid]"
     assert_selector "#password_change_user_password_challenge[aria-invalid='true'][aria-describedby~='password_change_user_password_challenge_error']"

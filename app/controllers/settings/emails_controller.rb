@@ -7,9 +7,12 @@ class Settings::EmailsController < Settings::BaseController
     by: -> { email_rate_limit_key(email_params[:unconfirmed_email]) }, with: :reject_rate_limited_request
 
   def update
-    @user = Current.user
-    @user.assign_attributes(email_params)
-    if @user.save(context: :email_change)
+    attributes = email_params
+    saved = with_current_password(attributes.delete(:password_challenge)) do
+      @user.assign_attributes(attributes)
+      @user.save(context: :email_change)
+    end
+    if saved
       UserMailer.with(user: @user).email_confirmation.deliver_later
       redirect_to settings_profile_path, notice: "Confirmation link sent to #{@user.unconfirmed_email}.", status: :see_other
     else
@@ -20,6 +23,6 @@ class Settings::EmailsController < Settings::BaseController
   private
 
   def email_params
-    params.expect(user: [ :password_challenge, :unconfirmed_email ]).with_defaults(password_challenge: "")
+    params.expect(user: [ :password_challenge, :unconfirmed_email ])
   end
 end

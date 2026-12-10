@@ -1,6 +1,6 @@
 class PasswordsController < ApplicationController
   allow_unauthenticated_access
-  before_action :set_user_by_token, only: %i[ edit update ]
+  before_action :set_user_by_token, only: :edit
   rate_limit to: 10, within: 3.minutes, name: "ip", only: :create, with: -> { redirect_to new_password_path, alert: "Too many password reset requests. Please try again in a few minutes.", status: :see_other }
   rate_limit to: 1, within: 1.minute, name: "recipient-minute", only: :create,
     by: -> { email_rate_limit_key(params[:email_address]) }, with: :reset_instructions_sent
@@ -22,9 +22,13 @@ class PasswordsController < ApplicationController
   end
 
   def update
-    @user.assign_attributes(params.permit(:password, :password_confirmation))
-    if @user.save(context: :password_reset)
-      @user.sessions.destroy_all
+    saved = User.transaction do
+      @user = User.lock.find_by_token_for(:password_reset, params[:token])
+      @user&.replace_password(params.permit(:password, :password_confirmation))
+    end
+    return invalid_reset_link unless @user
+
+    if saved
       redirect_to new_session_path, notice: "Password has been reset.", status: :see_other
     else
       render :edit, status: :unprocessable_content
@@ -39,6 +43,10 @@ class PasswordsController < ApplicationController
     def set_user_by_token
       @user = User.find_by_password_reset_token!(params[:token])
     rescue ActiveSupport::MessageVerifier::InvalidSignature
+      invalid_reset_link
+    end
+
+    def invalid_reset_link
       redirect_to new_password_path, alert: "Password reset link is invalid or has expired. Request a new reset link below.", status: :see_other
     end
 end
