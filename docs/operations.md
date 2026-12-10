@@ -95,6 +95,7 @@ trimmed, lowercase email address; raw addresses are not counter keys.
 | Password reset | 10 attempts/3 minutes per IP; 1/minute and 5/hour per recipient |
 | Membership verification email | 5 attempts/10 minutes per account; 1/minute and 5/hour per recipient |
 | Email change confirmation | 5 attempts/10 minutes per account; 1/minute and 5/hour per recipient |
+| Avatar replacement | 5 attempts/10 minutes per signed-in account |
 | New ride offers | 10 attempts/10 minutes per account |
 | Seat requests | 20 attempts/minute per account |
 | Route alerts | 20 attempts/10 minutes per account |
@@ -158,6 +159,79 @@ Keep access restricted to trusted operators. The origin firewall/proxy must
 enforce the intended Cloudflare-only access policy and trusted forwarding headers.
 Verify those rules externally before treating the origin as protected. Do not
 assume a repository host change applies network restrictions.
+
+### Account links, private logs and avatar rollout
+
+1. **Ship log protection first.** Run the full `bin/ci` gate on the release.
+   Keep production Rails at `info` or higher. The production formatter masks
+   token-bearing paths and URL queries, and Rails filters private form fields.
+   The container disables Thruster request logging with `THRUSTER_LOG_REQUESTS=0`.
+   Kamal Proxy, Cloudflare, mail delivery, APM and any log forwarding each have
+   their own configuration.
+   Configure them to omit request bodies, full URLs, referrers and response
+   locations on sensitive endpoints before reopening traffic. Where a collector
+   cannot omit these fields, disable that request capture at its source. Review
+   the proxy's local container output as well as exported records. A downstream
+   filter cannot protect an upstream copy.
+2. **Switch account web and worker versions together.** Close account writes
+   and pause mail workers during the switch. Prepare the new database schema,
+   replace every old web and worker process, and then resume jobs and traffic.
+   Migration `20261210054952` clears pre-release pending email changes.
+   The new workers discard old reset and confirmation deliveries.
+   Ask members with earlier reset mail to request a fresh link. For an earlier
+   email change, sign in and submit the address and current password again in
+   Settings. Disable click tracking or URL rewriting for account mail. Verify
+   the recurring `maintain_credential_link_requests` task is running every
+   minute to retry failed mail enqueues and clear expired requests.
+3. **Check both account flows with an operator-controlled mailbox.** Check HTML
+   and plain-text mail. Opening a fresh link must leave the account untouched.
+   Complete a reset and a new email confirmation, check that each link works
+   once, and confirm that reset ends every session and cancels a pending
+   email change. A pre-release link must lead to the appropriate fresh request.
+   Use a synthetic secret and private-text marker to check Rails, proxy and
+   monitoring output, including rejected requests. Record pass/fail, request ID
+   and status only. Never paste a real link or member text into a ticket.
+4. **Check the avatar cutover through the deployed ingress.** Confirm existing
+   profile images and thumbnails still load. Choose a small test image, leave
+   without saving, and confirm the browser sent no upload. Repeat and save to
+   replace it. Confirm a rejected image preserves the current photo. Verify the
+   5 MiB file limit, the 6 MiB whole-request limit including chunked bodies,
+   and the two retired Active Storage write routes. Review profile traffic and
+   set `AVATAR_UPLOADS_PER_10_MINUTES` in the deploy environment if the default
+   of five attempts per member needs adjusting. An ordinary profile edit must
+   still work after the avatar quota is reached.
+5. **Review abandoned uploads before enabling deletion.** Run
+   `bin/kamal app exec --reuse 'bin/rails retention:abandoned_uploads'`.
+   The count and recorded bytes cover unattached database rows older than
+   `ABANDONED_UPLOAD_GRACE_HOURS` (48 hours by default). Legacy clients declared
+   those sizes, so they are estimates. Choose the grace period using normal
+   upload duration and available disk space. Set it in the deploy environment
+   and check the report with that setting. Wait at least that long after every
+   old upload writer has stopped. To enable the scheduled sweep, set
+   `PURGE_ABANDONED_UPLOADS=1` in the deploying environment and redeploy. Omit
+   the setting or use `0` and redeploy to return to reporting. The daily 04:00
+   Manila sweep queues at most 250 of the oldest candidates. Physical deletes
+   already committed in the database can finish on retry. SQLite databases,
+   deletion records and uploads share infrastructure. Never purge by filesystem
+   age or directory size.
+
+**Rollback boundary.** Record a fallback image that retains log redaction,
+retired-link handling and closed upload writes. Keep the new schema in place.
+If that image is unavailable, close the affected endpoints and pause account
+mail while rolling forward. A pre-cutover binary can accept old tokens and
+signed upload URLs again. A database restore also rewinds session IDs. Follow the
+[offline account recovery procedure](account-deletion-recovery.md) before
+reopening sign-in.
+
+**Historical log review.** The production operator owns the review. Inventory
+Rails web and job stdout, Docker log drivers and rotations, Kamal Proxy and
+Thruster, Cloudflare exports, Mailtrap tracking and event logs, Skylight, Netdata,
+and any forwarders, snapshots or backups containing those records. For each
+destination record the affected date range, fields collected, people and service
+accounts with read or export access, retention of originals and copies, and the
+owner and due date for follow-up. Restrict access while reviewing. Preserve
+material under incident or retention hold. Record approved expiry or removal
+and verify it in each destination.
 
 ## Backups and operational checks
 
