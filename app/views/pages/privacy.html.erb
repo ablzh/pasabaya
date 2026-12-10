@@ -10,7 +10,7 @@
     </a>
 
     <h1 class="text-4xl font-extrabold text-neutral-900 dark:text-white mb-2">Privacy Policy</h1>
-    <p class="text-sm text-neutral-500 dark:text-neutral-400 mb-8 italic">Effective Date: <time datetime="2026-10-23">October 23, 2026</time></p>
+    <p class="text-sm text-neutral-500 dark:text-neutral-400 mb-8 italic">Effective Date: <time datetime="2026-12-09">December 9, 2026</time></p>
 
     <div class="prose prose-neutral dark:prose-invert prose-indigo max-w-none space-y-8">
       <section>
@@ -30,6 +30,7 @@
         <h2 class="text-xl font-bold text-neutral-900 dark:text-white">2. Information We Collect</h2>
         <p>Depending on the features you use, we process the following information:</p>
         <ul class="list-disc pl-5 space-y-2">
+          <li><strong>Sign-up Requests.</strong> We temporarily store your email address and request timestamps to send a confirmation link before creating an account.</li>
           <li><strong>Account Information:</strong> First name, last name, email address, pending email changes, account timestamps, and the policy version and time recorded at registration. Passwords are stored as salted bcrypt hashes, not plain-text passwords. We generate signed, expiring links for password resets and email confirmation rather than keeping plain-text passwords or a separate confirmation-token field.</li>
           <li><strong>Profile Information:</strong> An optional avatar image (up to 5 MB, in JPEG, PNG, or WEBP format), an optional HTTPS Facebook profile link, and self-declared gender (unspecified, female, male, or non-binary). Gender controls access to Ladies Only offers and the Female Profile badge shown to logged-in members. A supplied social link or self-declared gender does not verify your identity.</li>
           <li><strong>Rides, Bookings &amp; Recurring Schedules:</strong> Origin and destination, departure dates and approximate or exact times, seat counts, public or community-hub visibility, Ladies Only settings, trip notes, passenger pickup notes, booking status, acceptance and cancellation records, and related account identifiers. Regular rides also store weekdays, Philippine departure time, an optional end date, and schedule status, and generate individual departure offers.</li>
@@ -105,6 +106,7 @@
           Chat has the fixed access deadlines above. Other records follow the account, operational, and recovery arrangements below; ending a ride, schedule, or alert does not by itself erase its history.
         </p>
         <ul class="list-disc pl-5 space-y-2">
+          <li><strong>Pending Sign-up Requests.</strong> A sign-up link expires 30 minutes after you request it. We delete pending requests for your email when you complete sign-up or through scheduled cleanup after expiry. Expired requests are also removed during database restoration before serving traffic.</li>
           <li><strong>Account &amp; Operational Records:</strong> Account and profile information is kept while you maintain the account. Rides, schedules, bookings, route-alert records, notifications, registration acknowledgments, and safety or moderation history are maintained to operate the account and administer or resolve related records. These records do not currently have an automatic fixed expiry period. Signing out removes that login session; other session records remain until terminated or the account is deleted. Contact us to request access, correction, or erasure of records you cannot manage in Settings; applicable legal grounds and the rights of others may affect what can be erased.</li>
           <li><strong>Account Deletion:</strong> You may delete your account directly through <strong>Settings &rarr; Delete Account</strong>. When deletion succeeds:
             <ul class="list-disc pl-5 space-y-1 mt-1">
@@ -126,6 +128,7 @@
         <p>We use technical providers to operate Pasabaya. Depending on their service, they process account and request information, email contents, operational metadata, or stored data:</p>
         <ul class="list-disc pl-5 space-y-2">
           <li><strong>Email Delivery:</strong> Mailtrap processes recipient addresses, email content, and delivery information for service emails such as booking updates, route alerts, cancellation notices, password resets, and email confirmations.</li>
+          <li><strong>Sign-up Security.</strong> Cloudflare Turnstile loads on the sign-up page to detect automated requests. It processes signals including your IP address, browser user agent, TLS fingerprint, and the site's origin. See <%= link_to "Cloudflare's Turnstile Privacy Addendum", "https://www.cloudflare.com/turnstile-privacy-policy/", id: "privacy_turnstile_details", class: "text-indigo-600 dark:text-indigo-400" %>.</li>
           <li><strong>Database Backup Storage:</strong> Cloudflare R2 stores Litestream database replicas and encrypted Restic backups, retained according to the disaster recovery arrangements described above.</li>
           <li><strong>Hosting:</strong> Cloud infrastructure hosts the application, databases, uploads, and operational logs.</li>
           <li><strong>Performance Monitoring:</strong> Skylight processes application performance measurements and diagnostic metadata to help identify slow requests and technical problems.</li>

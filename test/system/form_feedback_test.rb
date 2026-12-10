@@ -38,7 +38,7 @@ class FormFeedbackSystemTest < ApplicationSystemTestCase
   test "error summaries fit phone and desktop with valid focus targets" do
     sign_in(users(:one))
     [ 320, 1440 ].each do |width|
-      page.driver.resize(width, 900)
+      page.current_window.resize_to(width, 900)
       visit new_ride_post_path
       fill_in "ride_post_notes", with: "Retained note"
       click_button "Publish ride"
@@ -55,14 +55,13 @@ class FormFeedbackSystemTest < ApplicationSystemTestCase
 
   test "credential feedback stays in the failed form and clears passwords after rejection" do
     sign_in(users(:one))
-    page.driver.resize(320, 900)
+    page.current_window.resize_to(320, 900)
     visit settings_profile_path
     fill_in "password_change_user_password_challenge", with: "incorrect"
     fill_in "password_change_user_password", with: "new-fixture-password"
     fill_in "password_change_user_password_confirmation", with: "different-fixture-password"
     click_button "Update Password"
     assert_selector "#password_change_user_password_challenge_error"
-    assert_selector "#password_change_user_password_confirmation_error"
     assert_selector "[data-form-errors-summary]", count: 1
     assert_no_selector "#email_change_user_password_challenge[aria-invalid]"
     assert_selector "#password_change_user_password_challenge[aria-invalid='true'][aria-describedby~='password_change_user_password_challenge_error']"
@@ -166,7 +165,7 @@ class FormFeedbackSystemTest < ApplicationSystemTestCase
 
   test "route pickers preserve IDs and reopen through repeated create and edit failures" do
     sign_in(users(:one))
-    page.driver.resize(390, 844)
+    page.current_window.resize_to(390, 844)
     visit new_ride_post_path
     choose_city("ride_post_origin_id", "Manila")
     choose_city("ride_post_destination_id", "Makati")
@@ -232,15 +231,20 @@ class FormFeedbackSystemTest < ApplicationSystemTestCase
     end
   end
 
-  test "avatar preview keeps the last valid image when a replacement is invalid" do
-    sign_in(users(:one))
+  test "avatar previews stay local and replace the saved image only on submission" do
+    user = users(:one)
+    user.avatar.attach(io: StringIO.new(Vips::Image.black(2, 2).pngsave_buffer), filename: "original.png", content_type: "image/png")
+    original = user.avatar.blob
+    sign_in(user)
     resize_and_visit(390, settings_profile_path)
     image = Tempfile.new([ "preview", ".png" ])
     image.binmode
     image.write(Vips::Image.black(200, 20).pngsave_buffer)
     image.flush
+    network = page.driver.browser.network
+    network.clear(:traffic)
     attach_file "Upload Avatar", image.path
-    assert_selector "img[data-avatar-preview-target='preview']"
+    assert_selector "img[data-avatar-preview-target='preview'][src^='blob:']"
     preview_src = find("img[data-avatar-preview-target='preview']")[:src]
 
     invalid = nil
@@ -256,6 +260,23 @@ class FormFeedbackSystemTest < ApplicationSystemTestCase
       assert find("img[data-avatar-preview-target='preview']").evaluate_script("this.complete && this.naturalWidth > 0")
       invalid.close!
     end
+    attach_file "Upload Avatar", image.path
+    assert_selector "img[data-avatar-preview-target='preview'][src^='blob:']"
+    assert_equal original.id, user.reload.avatar.blob.id
+    assert_empty network.traffic.filter_map(&:request).select { |request| %w[POST PUT PATCH].include?(request.method) }
+
+    click_button "Save Profile Changes"
+    assert_text "Profile updated successfully."
+    refute_equal original.id, user.reload.avatar.blob.id
+    assert_equal File.binread(image.path), user.avatar.download
+    visit settings_profile_path
+    fill_in "First Name", with: "Updated"
+    click_button "Save Profile Changes"
+    assert_text "Profile updated successfully."
+    assert_equal File.binread(image.path), user.reload.avatar.download
+    click_button "Remove avatar"
+    assert_no_button "Remove avatar"
+    assert_not user.reload.avatar.attached?
   ensure
     image&.close!
     invalid&.close! unless invalid&.closed?

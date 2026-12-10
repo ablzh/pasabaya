@@ -43,6 +43,11 @@ en:
       not_an_integer: Enter a whole number for %{field}.
       decision_failed: "%{detail}"
     models:
+      registration_request:
+        email_address:
+          blank: Enter an email address.
+          invalid: Enter a valid email address.
+          reserved_email: Use a different email address.
       user:
         facebook_profile_url:
           facebook_url: Enter an HTTPS link to your Facebook profile.
@@ -75,8 +80,10 @@ en:
           password_too_long: This password is too long. Try a shorter password.
         first_name:
           blank: Enter your first name.
+          invalid: Use letters, spaces, apostrophes, hyphens, or periods in abbreviations or initials.
         last_name:
           blank: Enter your last name.
+          invalid: Use letters, spaces, apostrophes, hyphens, or periods in abbreviations or initials.
       ride_post:
         destination:
           same_location: Choose a destination different from your departure city.

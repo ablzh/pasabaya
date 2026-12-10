@@ -12,8 +12,8 @@ class SessionsController < ApplicationController
 
   def create
     if user = User.authenticate_by(params.permit(:email_address, :password))
-      if user.deleted? || !start_new_session_for(user)
-        redirect_to new_session_path, alert: "This account has been deleted.", status: :see_other
+      unless start_new_session_for(user)
+        redirect_to new_session_path, alert: "This account has changed. Sign in again.", status: :see_other
         return
       end
 

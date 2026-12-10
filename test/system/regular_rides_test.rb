@@ -93,7 +93,7 @@ class RegularRidesTest < ApplicationSystemTestCase
 
   test "regular validation and schedule editing use the shared controls on mobile" do
     sign_in(users(:one))
-    page.driver.resize(320, 900)
+    page.current_window.resize_to(320, 900)
     visit new_ride_post_path
     choose "Regular"
     choose "Exact Time"

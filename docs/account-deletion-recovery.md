@@ -22,8 +22,26 @@ For database recovery:
    history cannot be recovered, keep the application offline until it is reconciled.
 3. Run `bin/rails db:restore:finish`. A missing or invalid journal, or a failed
    anonymization, causes the command to fail. Do not serve traffic on failure.
-4. Start the application. The container entrypoint also runs retention scrubbing
-   before starting Rails.
+4. In a maintenance console on the restored primary database, retire the
+   restored account links, sessions and pending email changes in a transaction.
+   Reconcile credential changes made after the snapshot before reopening sign-in.
+
+   ```ruby
+   User.transaction do
+     CredentialLinkRequest.delete_all
+     Session.delete_all
+     User.where.not(unconfirmed_email: nil).update_all(unconfirmed_email: nil)
+   end
+   ```
+
+5. Rotate the Rails `secret_key_base` using the deployment secret store and
+   apply it to every web and worker process. Retire the previous signing key
+   from cookie verification. A restored SQLite sequence can issue an earlier
+   session ID again, so clearing the rows alone cannot retire every signed
+   cookie. Rotation also expires existing signed account and asset URLs.
+6. Start the application with public traffic still paused. The container
+   entrypoint runs retention scrubbing before starting Rails. Verify an old
+   browser session is signed out and a fresh login works, then reopen traffic.
 
 Detached avatar blob IDs, storage keys, and service names remain in database
 cleanup records until their files are removed. This also allows recovery when

@@ -26,12 +26,12 @@
                        label: "Upload Avatar",
                        name: :avatar,
                        id: form.field_id(:avatar),
+                       helper_text: "Choose a still JPEG, PNG, or WebP up to 5 MiB and 16 megapixels, with each side at most 8192 pixels.",
                        error: settings_form_error(@user, :avatar, "profiles")
             )) do |field| %>
 
               <%# 2. Connect input target & trigger change action %>
               <%= form.file_field :avatar,
-                                  direct_upload: true,
                                   accept: "image/png, image/jpeg, image/webp",
                                   data: {
                                     avatar_preview_target: "input",
@@ -90,6 +90,12 @@
           <%= render Buttons::Component.new(text: "Save Profile Changes", type: "submit", size: :lg) %>
         </div>
       <% end %>
+      <% if @user.avatar.attached? %>
+        <%= form_with url: settings_profile_path, method: :patch, id: "remove_avatar_form", class: "mt-3" do %>
+          <%= hidden_field_tag "user[avatar]", "", id: "remove_avatar_value" %>
+          <%= render Buttons::Component.new(text: "Remove avatar", id: "remove_avatar", type: "submit", variant: :secondary) %>
+        <% end %>
+      <% end %>
     <% end %>
 
   <%# CARD 2: Email Management %>
@@ -101,8 +107,8 @@
 
       <div class="text-sm text-neutral-600 dark:text-neutral-400">
         Current email: <strong class="text-neutral-800 dark:text-neutral-200"><%= @user.email_address %></strong>
-        <% if @user.unconfirmed_email_was.present? %>
-          <%= render Alert::Component.new(title: "Verification Pending", description: safe_join(["Pending verification: ", tag.strong(@user.unconfirmed_email_was)]), variant: :warning, classes: "mt-2") %>
+        <% if (pending_email = @user.pending_email_address) %>
+          <%= render Alert::Component.new(title: "Verification Pending", description: safe_join(["Pending verification: ", tag.strong(pending_email)]), variant: :warning, classes: "mt-2") %>
         <% end %>
       </div>
 
@@ -113,7 +119,7 @@
                  required: true,
                  error: settings_form_error(@user, :unconfirmed_email, "emails")
       )) do |field| %>
-        <%= form.email_field :unconfirmed_email, required: true, class: "w-full rounded-xl border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-base sm:text-sm focus:ring-blue-500 focus:border-blue-500 py-3 px-4", **field.input_attributes %>
+        <%= form.email_field :unconfirmed_email, value: @submitted_email || pending_email, required: true, class: "w-full rounded-xl border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-base sm:text-sm focus:ring-blue-500 focus:border-blue-500 py-3 px-4", **field.input_attributes %>
       <% end %>
 
       <%= render(Forms::Component.new(

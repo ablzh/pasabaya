@@ -1,18 +1,18 @@
 class Settings::PasswordsController < Settings::BaseController
   def update
-    @user = Current.user
-    @user.assign_attributes(password_params)
-    if @user.save(context: :password_change)
-      @user.sessions.where.not(id: Current.session.id).destroy_all
+    saved = with_current_password(password_params) do
+      @user.save_password_change(keep_session: Current.session)
+    end
+    if saved
       redirect_to settings_profile_path, notice: "Password changed successfully.", status: :see_other
     else
-      render "settings/profiles/show", status: :unprocessable_content
+      render "settings/profiles/show", formats: [ :html ], status: :unprocessable_content
     end
   end
 
   private
 
   def password_params
-    params.expect(user: [ :password_challenge, :password, :password_confirmation ]).with_defaults(password_challenge: "")
+    params.expect(user: [ :password_challenge, :password, :password_confirmation ])
   end
 end

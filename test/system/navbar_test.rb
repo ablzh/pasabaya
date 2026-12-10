@@ -2,7 +2,7 @@ require "application_system_test_case"
 
 class NavbarSystemTest < ApplicationSystemTestCase
   test "guest navigation links preserve keyboard focus across a morph and activate with Enter" do
-    page.driver.resize(320, 844)
+    page.current_window.resize_to(320, 844)
     visit root_path
     find("#navbar-login").execute_script("this.focus()")
     page.execute_script <<~JS
@@ -26,7 +26,7 @@ class NavbarSystemTest < ApplicationSystemTestCase
 
   test "guest and authenticated navigation keep destinations reachable on phone and desktop" do
     [ 320, 1440 ].each do |width|
-      page.driver.resize(width, 900)
+      page.current_window.resize_to(width, 900)
       visit root_path
       within("nav.web-navigation") do
         assert_selector "a[href='#{ride_posts_path}']"
@@ -39,7 +39,7 @@ class NavbarSystemTest < ApplicationSystemTestCase
 
     sign_in(users(:one))
     [ 320, 1440 ].each do |width|
-      page.driver.resize(width, 900)
+      page.current_window.resize_to(width, 900)
       visit root_path
       within("nav.web-navigation") do
         assert_selector "a[href='#{chats_path}']"
@@ -57,7 +57,7 @@ class NavbarSystemTest < ApplicationSystemTestCase
 
   test "mobile hubs link opens from the account menu" do
     sign_in(users(:one))
-    page.driver.resize(320, 900)
+    page.current_window.resize_to(320, 900)
     visit root_path
     find("button[aria-label='Account menu']").click
     within("#profile-content") { click_link "Hubs" }
@@ -66,7 +66,7 @@ class NavbarSystemTest < ApplicationSystemTestCase
 
   test "profile menu supports keyboard focus escape outside dismissal and live resizing" do
     sign_in(users(:one))
-    page.driver.resize(1440, 900)
+    page.current_window.resize_to(1440, 900)
     visit root_path
     trigger = find("button[aria-label='Account menu']")
     trigger.execute_script("this.focus()")
@@ -84,7 +84,7 @@ class NavbarSystemTest < ApplicationSystemTestCase
     assert_selector "#profile-content[data-state='closed']", visible: :all
     page.driver.browser.keyboard.type(:Enter)
     assert_selector "#profile-content[data-state='open']"
-    page.driver.resize(320, 900)
+    page.current_window.resize_to(320, 900)
     page.document.synchronize do
       bounds = page.evaluate_script("document.querySelector('#profile-content').getBoundingClientRect().toJSON()")
       raise Capybara::ExpectationNotMet unless bounds["left"] >= 0 && bounds["right"] <= 320

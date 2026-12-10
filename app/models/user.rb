@@ -1,11 +1,17 @@
 class User < ApplicationRecord
-  REGISTRATION_POLICY_VERSION = "2026-10-23".freeze
+  REGISTRATION_POLICY_VERSION = "2026-12-09".freeze
+
+  # Periods end an abbreviation or separate initials, which excludes bare domains.
+  NAME_WORD = /(?:\p{L}\p{M}*\.)+|\p{L}[\p{L}\p{M}\p{Pd}'’]*\.?/
+  NAME_FORMAT = /\A\p{Zs}*#{NAME_WORD}(?:\p{Zs}+#{NAME_WORD})*\p{Zs}*\z/
 
   attr_accessor :registration_acceptance
 
   validate :registration_attestation, on: :registration
 
-  has_secure_password
+  has_secure_password reset_token: false
+  has_many :credential_link_requests, dependent: :delete_all
+  after_update -> { credential_link_requests.password_reset_v2.delete_all }, if: :saved_change_to_email_address?
   validates :password, :password_confirmation, presence: true, on: %i[password_change password_reset]
   validates :unconfirmed_email, presence: true, on: :email_change
   has_many :sessions, dependent: :destroy
@@ -78,6 +84,11 @@ class User < ApplicationRecord
                        convert: "webp"
   end
 
+  AVATAR_MAX_BYTES = 5.megabytes
+  AVATAR_MAX_EDGE = 8192
+  AVATAR_MAX_PIXELS = 16_000_000
+  AVATAR_LOADERS = { "image/jpeg" => :jpegload_buffer, "image/png" => :pngload_buffer, "image/webp" => :webpload_buffer }.freeze
+
   validate :acceptable_avatar
 
   normalizes :email_address, with: ->(e) { e.strip.downcase }
@@ -86,9 +97,17 @@ class User < ApplicationRecord
   validates :email_address, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
   validate :reject_reserved_internal_domains, on: :create
 
+  def self.reserved_email_address?(email_address)
+    email_address.to_s.downcase.end_with?("@deleted.pasabaya.app")
+  end
+
   # Ensure names are always provided and not blank
   validates :first_name, presence: true
   validates :last_name, presence: true
+  with_options on: %i[registration profile_update], length: { maximum: 80 }, format: { with: NAME_FORMAT }, allow_blank: true do |name|
+    name.validates :first_name, if: :will_save_change_to_first_name?
+    name.validates :last_name, if: :will_save_change_to_last_name?
+  end
 
   normalizes :facebook_profile_url, with: ->(url) { url.to_s.strip.presence }
 
@@ -169,15 +188,28 @@ class User < ApplicationRecord
   end
 
 
+  # Call with the current credentials locked, after verifying the challenge or recovery proof.
+  def save_password_change(keep_session: nil)
+    self.unconfirmed_email = nil
+    return false unless save(context: keep_session ? :password_change : :password_reset)
+
+    credential_link_requests.email_confirmation_v2.delete_all
+    revoked_sessions = keep_session ? sessions.where.not(id: keep_session.id) : sessions
+    revoked_sessions.find_each(&:destroy!)
+    true
+  end
+
   # UPDATE EMAIL
 
   # 1. Validations for new email (optional/format check)
-  validates :unconfirmed_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
-  validate :unconfirmed_email_uniqueness
+  validates :unconfirmed_email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true, if: :will_save_change_to_unconfirmed_email?
+  validate :unconfirmed_email_uniqueness, if: -> { validation_context == :email_change || will_save_change_to_unconfirmed_email? }
 
-  # 3. Token generator for email confirmation (expires in 7 days)
-  generates_token_for :email_confirmation, expires_in: 7.days do
-    unconfirmed_email
+  def pending_email_address
+    return if unconfirmed_email_in_database.blank?
+
+    cutoff = CredentialLinkRequest::LIFETIMES.fetch(:email_confirmation_v2).ago
+    unconfirmed_email_in_database if credential_link_requests.email_confirmation_v2.where("created_at > ?", cutoff).exists?
   end
 
   # 4. Confirmation method
@@ -213,9 +245,7 @@ class User < ApplicationRecord
   end
 
   def reject_reserved_internal_domains
-    return if email_address.blank?
-
-    if email_address.downcase.end_with?("@deleted.pasabaya.app")
+    if self.class.reserved_email_address?(email_address)
       errors.add(:email_address, :reserved_email, message: "is reserved and cannot be registered")
     end
   end
@@ -227,36 +257,53 @@ class User < ApplicationRecord
   end
 
   def acceptable_avatar
-    return unless avatar.attached?
-
-    # 1. Enforce size limit (e.g., max 5MB to save server storage)
-    if avatar.blob.byte_size > 5.megabytes
-      errors.add(:avatar, :file_too_large, message: "is too large (must be under 5MB)")
+    return unless attachment_changes["avatar"] && avatar.attached?
+    if avatar.blob.byte_size > AVATAR_MAX_BYTES
+      return errors.add(:avatar, :file_too_large, message: "must be at most 5 MiB")
     end
+    loader = AVATAR_LOADERS[avatar.content_type]
+    return errors.add(:avatar, :unsupported_image, message: "must be a JPEG, PNG, or WebP image") unless loader
 
-    # 2. Enforce file types (images only)
-    acceptable_types = [ "image/jpeg", "image/png", "image/webp" ]
-    unless acceptable_types.include?(avatar.content_type)
-      errors.add(:avatar, :unsupported_image, message: "must be a JPEG, PNG, or WEBP image")
-    end
-
-    validate_avatar_image if errors[:avatar].empty? && attachment_changes["avatar"]
-  end
-
-  def validate_avatar_image
     source = attachment_changes.fetch("avatar").attachable
     source = source[:io] if source.is_a?(Hash)
     source = source.tempfile if source.respond_to?(:tempfile)
-
     if source.respond_to?(:read)
       source.rewind
-      Vips::Image.new_from_buffer(source.read, "").avg
+      validate_avatar_image(source.read(AVATAR_MAX_BYTES + 1), loader)
       source.rewind
     else
-      avatar.blob.open { |file| Vips::Image.new_from_file(file.path).avg }
+      avatar.blob.open { |file| validate_avatar_image(file.read(AVATAR_MAX_BYTES + 1), loader) }
     end
   rescue Vips::Error, ActiveStorage::IntegrityError
     errors.add(:avatar, :unreadable_image, message: "must be a readable JPEG, PNG, or WEBP image")
+  end
+
+  def validate_avatar_image(bytes, loader)
+    return errors.add(:avatar, :unreadable_image, message: "could not be read") if bytes.nil? || bytes.empty?
+    return errors.add(:avatar, :file_too_large, message: "must be at most 5 MiB") if bytes.bytesize > AVATAR_MAX_BYTES
+
+    image = Vips::Image.public_send(loader, bytes, access: :sequential, fail_on: :warning)
+    if image.width > AVATAR_MAX_EDGE || image.height > AVATAR_MAX_EDGE || image.width * image.height > AVATAR_MAX_PIXELS
+      errors.add(:avatar, :image_dimensions, message: "must fit within 8192 pixels per side and 16 megapixels")
+    elsif (image.get_typeof("n-pages") != 0 && image.get("n-pages") > 1) || (loader == :pngload_buffer && animated_png?(bytes))
+      errors.add(:avatar, :animated_image, message: "must be a single-frame image")
+    else
+      # Pixel evaluation detects corrupt data only after the header passes these limits.
+      image.avg
+    end
+  end
+
+  # libpng can expose just the first frame. APNG declares its animation before
+  # the first IDAT; advance by chunk lengths so pixel bytes never match a tag.
+  def animated_png?(bytes)
+    offset = 8
+    while offset + 12 <= bytes.bytesize
+      length, type = bytes.unpack("Na4", offset: offset)
+      return true if type == "acTL"
+      return false if type == "IDAT"
+      offset += length + 12
+    end
+    false
   end
 
   def unconfirmed_email_uniqueness

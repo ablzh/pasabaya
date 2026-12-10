@@ -7,19 +7,25 @@ class Settings::EmailsController < Settings::BaseController
     by: -> { email_rate_limit_key(email_params[:unconfirmed_email]) }, with: :reject_rate_limited_request
 
   def update
-    @user = Current.user
-    @user.assign_attributes(email_params)
-    if @user.save(context: :email_change)
-      UserMailer.with(user: @user).email_confirmation.deliver_later
-      redirect_to settings_profile_path, notice: "Confirmation link sent to #{@user.unconfirmed_email}.", status: :see_other
+    attributes = email_params
+    @submitted_email = attributes[:unconfirmed_email]
+    link = with_current_password(attributes) do
+      CredentialLinkRequest.issue!(@user, :email_confirmation_v2) if @user.save(context: :email_change)
+    end
+    if link
+      if link.enqueue_email
+        redirect_to settings_profile_path, notice: "Confirmation link sent to #{@user.unconfirmed_email}.", status: :see_other
+      else
+        redirect_to settings_profile_path, alert: "Email delivery is delayed. We’ll retry while your confirmation link is valid.", status: :see_other
+      end
     else
-      render "settings/profiles/show", status: :unprocessable_content
+      render "settings/profiles/show", formats: [ :html ], status: :unprocessable_content
     end
   end
 
   private
 
   def email_params
-    params.expect(user: [ :password_challenge, :unconfirmed_email ]).with_defaults(password_challenge: "")
+    params.expect(user: [ :password_challenge, :unconfirmed_email ])
   end
 end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_21_114953) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_114658) do
   create_table "account_deletion_tombstones", force: :cascade do |t|
     t.string "anonymized_email", null: false
     t.bigint "avatar_blob_id"
@@ -114,6 +114,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_21_114953) do
     t.index ["user_id", "community_id"], name: "index_community_memberships_on_user_id_and_community_id", unique: true
   end
 
+  create_table "credential_link_requests", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.integer "kind", null: false
+    t.string "credential_fingerprint", null: false
+    t.boolean "email_enqueue_pending", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["id"], name: "index_credential_links_awaiting_enqueue", where: "email_enqueue_pending = 1"
+    t.index ["kind", "created_at"], name: "index_credential_link_requests_on_kind_and_created_at"
+    t.index ["user_id", "kind"], name: "index_credential_link_requests_on_user_id_and_kind", unique: true
+  end
+
   create_table "locations", force: :cascade do |t|
     t.string "country_code"
     t.datetime "created_at", null: false
@@ -176,6 +188,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_21_114953) do
     t.index ["recipient_id", "created_at"], name: "index_notifications_on_recipient_id_and_created_at"
     t.index ["recipient_id", "read_at"], name: "index_notifications_on_recipient_id_and_read_at"
     t.index ["route_subscription_id"], name: "index_notifications_on_route_subscription_id"
+  end
+
+  create_table "pending_blob_purges", force: :cascade do |t|
+    t.integer "blob_id", null: false
+    t.string "key", null: false
+    t.string "service_name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["key"], name: "index_pending_blob_purges_on_key", unique: true
+  end
+
+  create_table "registration_requests", force: :cascade do |t|
+    t.string "email_address", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.boolean "email_delivery_pending", default: false, null: false
+    t.index ["created_at"], name: "index_registration_requests_on_created_at"
+    t.index ["email_address"], name: "index_registration_requests_on_email_address"
   end
 
   create_table "ride_post_dispatches", force: :cascade do |t|
@@ -334,6 +364,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_21_114953) do
   add_foreign_key "chat_read_states", "users", on_delete: :cascade
   add_foreign_key "community_memberships", "communities"
   add_foreign_key "community_memberships", "users"
+  add_foreign_key "credential_link_requests", "users", on_delete: :cascade
   add_foreign_key "locations", "locations", column: "parent_id"
   add_foreign_key "no_show_incident_decisions", "no_show_incidents"
   add_foreign_key "no_show_incident_decisions", "users", column: "reviewer_id", on_delete: :nullify

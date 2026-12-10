@@ -2,7 +2,7 @@ require "application_system_test_case"
 
 class NotificationsSystemTest < ApplicationSystemTestCase
   test "notification row and keyboard link open the target and mark it read" do
-    page.driver.resize(320, 844)
+    page.current_window.resize_to(320, 844)
     sign_in(users(:one))
     notification = notifications(:one)
     target_path = ride_post_path(notification.notifiable.ride_post)

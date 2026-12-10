@@ -14,6 +14,7 @@ module Verification
       database = File.join(directory, "primary.sqlite3")
       ENV["RAILS_ENV"] = "test"
       ENV["DATABASE_URL"] = ENV["PRIMARY_DATABASE_URL"] = "sqlite3:#{database}"
+      ENV["SCHEMA"] = File.join(directory, "schema.rb")
       ENV["ACCOUNT_DELETION_REGISTRY_PATH"] = File.join(directory, "accounts.jsonl")
       require_relative "../../config/environment"
       check(ActiveRecord::Base.connection_db_config.database == database, "Verification must use its disposable database")

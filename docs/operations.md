@@ -17,6 +17,7 @@ secret values. Required deployment paths are:
 - `r2.endpoint`, `r2.access_key_id`, and `r2.secret_access_key`
 - `restic.password`
 - `mailtrap.user_name` and `mailtrap.password` for production email
+- `turnstile.site_key` and `turnstile.secret_key` for registration
 - `skylight.authentication_token` for performance monitoring
 
 Supply the decryption key through `RAILS_MASTER_KEY` or an untracked
@@ -60,10 +61,28 @@ regressions intercept the requests so tests never send analytics to GoatCounter.
 
 ## Abuse protection
 
-Registration uses an `invisible_captcha` honeypot. The field is hidden from users,
-keyboard navigation, and assistive technology. Timing and spinner checks are
-disabled so autofill and Turbo-restored forms remain usable. No interactive
-CAPTCHA provider is configured.
+Registration checks the `invisible_captcha` honeypot before validating a
+Cloudflare Turnstile token. The trap is hidden from users, keyboard navigation,
+and assistive technology. Timing and spinner checks are disabled so autofill
+and Turbo-restored forms remain usable.
+
+Production requires a successful Siteverify response for `pasabaya.app` and the
+`signup` action before creating a registration request. Solid Cache prevents
+immediate reuse of a verified token while Cloudflare's redemption state
+propagates. Development and tests use Cloudflare's public test keys.
+
+The registration form sends a neutral email with a one-time link. The signed
+proof stays in the URL fragment and the browser sends it in the POST body, so
+new links keep the proof out of the proxy's request URLs. The link expires
+30 minutes after the request. Successful submission creates the account and
+consumes outstanding links for that address in the same transaction.
+
+The registration request records pending email delivery in the primary database.
+Solid Queue serializes delivery per request, and a one-minute sweep recovers
+pending deliveries until the link expires. SMTP acceptance and the database
+update are separate operations, so an interrupted delivery can be repeated.
+The recurring cleanup removes expired requests every 15 minutes. Startup and
+restore scrubbing also remove them before serving traffic.
 
 Rack::Attack and Rails controller limits use the application cache, which is
 shared Solid Cache in production. Recipient keys use a SHA-256 digest of the
@@ -71,22 +90,23 @@ trimmed, lowercase email address; raw addresses are not counter keys.
 
 | Operation | Limits |
 | --- | --- |
-| Registration | 5 attempts/minute and 20/hour per IP |
+| Registration email requests | 5 attempts/minute and 20/hour per IP; after Turnstile, 1/minute and 5/hour per recipient |
 | Login | Rack::Attack: 5 attempts/20 seconds per IP and normalized email; Rails: 10/3 minutes per IP |
 | Password reset | 10 attempts/3 minutes per IP; 1/minute and 5/hour per recipient |
 | Membership verification email | 5 attempts/10 minutes per account; 1/minute and 5/hour per recipient |
 | Email change confirmation | 5 attempts/10 minutes per account; 1/minute and 5/hour per recipient |
+| Avatar replacement | 5 attempts/10 minutes per signed-in account |
 | New ride offers | 10 attempts/10 minutes per account |
 | Seat requests | 20 attempts/minute per account |
 | Route alerts | 20 attempts/10 minutes per account |
 | Trip reviews | 10 attempts/10 minutes per account |
 | Chat messages | 30 attempts/minute per account |
 
-Limits count attempts, including invalid submissions. Password reset recipient
-limits return the same generic acknowledgement as successful or unknown-account
-requests. Authenticated forms receive a 429 response; Turbo displays a toast and
-leaves the unsent form intact. Cancellation, leaving a hub, and account deletion
-have no new account quota.
+Limits count attempts, including invalid submissions that reach the limiter.
+Registration and password reset recipient limits return the same generic
+acknowledgement as requests within their quota. Authenticated forms receive a
+429 response; Turbo displays a toast and leaves the unsent form intact.
+Cancellation, leaving a hub, and account deletion have no new account quota.
 
 Blocked requests produce JSON application log records for
 `rate_limit.action_controller`, `invisible_captcha.spam_detected`, and
@@ -101,8 +121,7 @@ Use `bin/kamal logs` and the configured log collection to compare event counts b
 operation or limiter. Treat these initial thresholds as a policy to tune against
 actual usage, especially registration from shared university or office IPs. Verify
 trusted client IP handling and origin restrictions before relying on IP quotas
-behind Cloudflare. Honeypots and rate limits do not establish email ownership;
-registration's existing immediate sign-in behavior is unchanged.
+behind Cloudflare.
 
 ## Deployment and rollback
 
@@ -127,6 +146,9 @@ working tree or credentials to the builder and is part of `bin/ci`.
 5. Check `/up`, sign-in, an authorized listing, and background delivery. `/up`
    confirms Rails boot health; it does not prove backups, queue processing, or
    outgoing email are healthy.
+6. Complete Turnstile on the sign-up form and request a link using an inbox you
+   control. Open the link, complete the form, and verify that signing in works
+   and the link cannot be reused.
 
 Use `bin/kamal logs` to inspect application failures. Roll back with
 `bin/kamal rollback <previous-version>` only after confirming the previous image
@@ -137,6 +159,83 @@ Keep access restricted to trusted operators. The origin firewall/proxy must
 enforce the intended Cloudflare-only access policy and trusted forwarding headers.
 Verify those rules externally before treating the origin as protected. Do not
 assume a repository host change applies network restrictions.
+
+### Account links, private logs and avatar rollout
+
+1. **Ship log protection first.** Run the full `bin/ci` gate on the release.
+   Keep production Rails at `info` or higher. The production formatter masks
+   token-bearing paths and URL queries, and Rails filters private form fields.
+   The container disables Thruster request logging with `THRUSTER_LOG_REQUESTS=0`.
+   Kamal Proxy, Cloudflare, mail delivery, APM and any log forwarding each have
+   their own configuration.
+   Configure them to omit request bodies, full URLs, referrers and response
+   locations on sensitive endpoints before reopening traffic. Where a collector
+   cannot omit these fields, disable that request capture at its source. Review
+   the proxy's local container output as well as exported records. A downstream
+   filter cannot protect an upstream copy.
+2. **Switch account web and worker versions together.** Close account writes
+   and pause mail workers during the switch. Prepare the new database schema,
+   replace every old web and worker process, and then resume jobs and traffic.
+   Migration `20261210054952` clears pre-release pending email changes.
+   The new workers discard old reset and confirmation deliveries.
+   Ask members with earlier reset mail to request a fresh link. For an earlier
+   email change, sign in and submit the address and current password again in
+   Settings. Disable click tracking or URL rewriting for account mail. Verify
+   the recurring `maintain_credential_link_requests` task is running every
+   minute to retry pending deliveries and clear expired requests. Delivery jobs
+   run one at a time per request and clear its pending flag after SMTP accepts
+   the message. A worker exit between acceptance and acknowledgement can resend it.
+3. **Check both account flows with an operator-controlled mailbox.** Check HTML
+   and plain-text mail. Opening a fresh link must leave the account untouched.
+   Complete a reset and a new email confirmation, check that each link works
+   once, and confirm that reset ends every session and cancels a pending
+   email change. A pre-release link must lead to the appropriate fresh request.
+   Use a synthetic secret and private-text marker to check Rails, proxy and
+   monitoring output, including rejected requests. Record pass/fail, request ID
+   and status only. Never paste a real link or member text into a ticket.
+4. **Check the avatar cutover through the deployed ingress.** Confirm existing
+   profile images and thumbnails still load. Choose a small test image, leave
+   without saving, and confirm the browser sent no upload. Repeat and save to
+   replace it. Confirm a rejected image preserves the current photo. Verify the
+   5 MiB file limit, the 6 MiB whole-request limit including chunked bodies,
+   and the two retired Active Storage write routes. Review profile traffic and
+   set `AVATAR_UPLOADS_PER_10_MINUTES` in the deploy environment if the default
+   of five attempts per member needs adjusting. An ordinary profile edit must
+   still work after the avatar quota is reached.
+5. **Review abandoned uploads before enabling deletion.** Run
+   `bin/kamal app exec --reuse 'bin/rails retention:abandoned_uploads'`.
+   The count and recorded bytes cover unattached database rows older than
+   `ABANDONED_UPLOAD_GRACE_HOURS` (48 hours by default). Legacy clients declared
+   those sizes, so they are estimates. Choose the grace period using normal
+   upload duration and available disk space. Set it in the deploy environment
+   and check the report with that setting. Wait at least that long after every
+   old upload writer has stopped. To enable the scheduled sweep, set
+   `PURGE_ABANDONED_UPLOADS=1` in the deploying environment and redeploy. Omit
+   the setting or use `0` and redeploy to return to reporting. The daily 04:00
+   Manila sweep queues at most 250 of the oldest candidates. It also resumes
+   interrupted physical deletes from `pending_blob_purges`, even in reporting
+   mode. Each row records the storage key and service until the original and
+   its variants have been removed. SQLite databases,
+   deletion records and uploads share infrastructure. Never purge by filesystem
+   age or directory size.
+
+**Rollback boundary.** Record a fallback image that retains log redaction,
+retired-link handling and closed upload writes. Keep the new schema in place.
+If that image is unavailable, close the affected endpoints and pause account
+mail while rolling forward. A pre-cutover binary can accept old tokens and
+signed upload URLs again. A database restore also rewinds session IDs. Follow the
+[offline account recovery procedure](account-deletion-recovery.md) before
+reopening sign-in.
+
+**Historical log review.** The production operator owns the review. Inventory
+Rails web and job stdout, Docker log drivers and rotations, Kamal Proxy and
+Thruster, Cloudflare exports, Mailtrap tracking and event logs, Skylight, Netdata,
+and any forwarders, snapshots or backups containing those records. For each
+destination record the affected date range, fields collected, people and service
+accounts with read or export access, retention of originals and copies, and the
+owner and due date for follow-up. Restrict access while reviewing. Preserve
+material under incident or retention hold. Record approved expiry or removal
+and verify it in each destination.
 
 ## Backups and operational checks
 

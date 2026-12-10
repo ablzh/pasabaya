@@ -1,34 +1,28 @@
 require "test_helper"
 require_relative "../test_helpers/rate_limit_test_helper"
+require_relative "../test_helpers/turnstile_test_helper"
 
 class AbuseProtectionTest < ActionDispatch::IntegrationTest
   include RateLimitTestHelper
+  include TurnstileTestHelper
 
-  test "registration honeypot blocks account creation and welcome mail" do
+  test "registration honeypot blocks a signup link and email" do
     get sign_up_path
     assert_select "input[name='user[contact_reference]'][autocomplete='off'][tabindex='-1']"
 
-    assert_no_difference "User.count" do
-      assert_no_enqueued_emails do
-        post sign_up_path, params: { user: registration_attributes.merge(contact_reference: "Bot-filled field") }
+    assert_no_difference [ "User.count", "RegistrationRequest.count" ] do
+      assert_no_enqueued_jobs(only: RegistrationLinkDeliveryJob) do
+        with_turnstile_response(->(*) { flunk "The honeypot must run before Siteverify" }) do
+          post sign_up_path, params: signup_params(registration_attributes.merge(contact_reference: "Bot-filled field"))
+        end
       end
     end
     assert_response :success
     assert_empty response.body
   end
 
-  test "registration accepts an immediately submitted legitimate form" do
-    get sign_up_path
-    assert_difference "User.count" do
-      assert_enqueued_emails 1 do
-        post sign_up_path, params: { user: registration_attributes.merge(contact_reference: "") }
-      end
-    end
-    assert_redirected_to root_path
-  end
-
   test "malformed registration parameters are rejected before the honeypot reads them" do
-    assert_no_difference "User.count" do
+    assert_no_difference "RegistrationRequest.count" do
       post sign_up_path, params: { user: "invalid" }
     end
     assert_response :bad_request
@@ -43,10 +37,86 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
           travel 61.seconds
         end
 
-        assert_no_difference "User.count" do
-          post sign_up_path, params: { user: registration_attributes }
+        assert_no_difference "RegistrationRequest.count" do
+          assert_no_enqueued_jobs(only: RegistrationLinkDeliveryJob) do
+            post sign_up_path, params: { user: registration_attributes }
+          end
         end
         assert_response :too_many_requests
+      end
+    end
+  end
+
+  test "signup minute limit shares a client IP across request formats behind a proxy" do
+    proxy_env = { "REMOTE_ADDR" => "10.0.0.1", "HTTP_X_FORWARDED_FOR" => "198.51.100.1" }
+
+    with_rate_limit_cache do
+      travel_to Time.zone.local(2026, 10, 5, 12) do
+        5.times do
+          post sign_up_path, params: { user: registration_attributes.merge(contact_reference: "Bot") }, env: proxy_env
+          assert_response :success
+        end
+
+        assert_no_enqueued_jobs(only: RegistrationLinkDeliveryJob) do
+          post sign_up_path(format: :html), params: { user: registration_attributes }, env: proxy_env
+        end
+        assert_response :too_many_requests
+
+        with_turnstile_response do
+          assert_enqueued_jobs 1, only: RegistrationLinkDeliveryJob do
+            post sign_up_path, params: signup_params(registration_attributes), env: proxy_env.merge("HTTP_X_FORWARDED_FOR" => "198.51.100.2")
+          end
+          assert_redirected_to sign_up_path
+
+          travel 61.seconds
+          assert_enqueued_jobs 1, only: RegistrationLinkDeliveryJob do
+            post sign_up_path, params: signup_params(registration_attributes), env: proxy_env
+          end
+          assert_redirected_to sign_up_path
+        end
+      end
+    end
+  end
+
+  test "signup limits delivery to the normalized recipient and keeps the response neutral" do
+    with_rate_limit_cache do
+      with_turnstile_response do
+        travel_to Time.zone.local(2026, 12, 9, 12) do
+          email = "recipient@example.test"
+          assert_enqueued_jobs 1, only: RegistrationLinkDeliveryJob do
+            post sign_up_path, params: signup_params(email_address: email)
+          end
+          notice = flash[:notice]
+
+          assert_no_difference "RegistrationRequest.count" do
+            assert_no_enqueued_jobs(only: RegistrationLinkDeliveryJob) do
+              post sign_up_path, params: signup_params(email_address: " #{email.upcase} "), env: { "REMOTE_ADDR" => "198.51.100.2" }
+            end
+          end
+          assert_redirected_to sign_up_path
+          assert_equal notice, flash[:notice]
+
+          4.times do
+            travel 61.seconds
+            assert_enqueued_jobs 1, only: RegistrationLinkDeliveryJob do
+              post sign_up_path, params: signup_params(email_address: email)
+            end
+          end
+
+          travel 61.seconds
+          assert_no_difference "RegistrationRequest.count" do
+            assert_no_enqueued_jobs(only: RegistrationLinkDeliveryJob) do
+              post sign_up_path, params: signup_params(email_address: email)
+            end
+          end
+          assert_redirected_to sign_up_path
+          assert_equal notice, flash[:notice]
+
+          travel 1.hour
+          assert_enqueued_jobs 1, only: RegistrationLinkDeliveryJob do
+            post sign_up_path, params: signup_params(email_address: email)
+          end
+        end
       end
     end
   end
@@ -54,26 +124,26 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
   test "reset cooldown follows normalized recipient across different IPs without revealing accounts" do
     with_rate_limit_cache do |store|
       user = users(:one)
-      assert_enqueued_emails 1 do
+      assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
         post passwords_path, params: { email_address: user.email_address }, env: { "REMOTE_ADDR" => "198.51.100.1" }
       end
       message = flash[:notice]
 
-      assert_no_enqueued_emails do
+      assert_no_enqueued_jobs only: CredentialLinkDeliveryJob do
         post passwords_path, params: { email_address: " #{user.email_address.upcase} " }, env: { "REMOTE_ADDR" => "198.51.100.2" }
       end
       assert_redirected_to new_session_path
       assert_equal message, flash[:notice]
       assert store.instance_variable_get(:@data).keys.none? { |key| key.include?(user.email_address) }
 
-      assert_no_enqueued_emails do
+      assert_no_enqueued_jobs only: CredentialLinkDeliveryJob do
         post passwords_path, params: { email_address: "missing@example.test" }
         post passwords_path, params: { email_address: "missing@example.test" }
       end
       assert_equal message, flash[:notice]
 
       travel 61.seconds do
-        assert_enqueued_emails 1 do
+        assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
           post passwords_path, params: { email_address: user.email_address }
         end
       end
@@ -85,18 +155,18 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
       travel_to Time.zone.local(2026, 10, 5, 12) do
         user = users(:one)
         5.times do
-          assert_enqueued_emails 1 do
+          assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
             post passwords_path, params: { email_address: user.email_address }
           end
           travel 61.seconds
         end
-        assert_no_enqueued_emails do
+        assert_no_enqueued_jobs only: CredentialLinkDeliveryJob do
           post passwords_path, params: { email_address: user.email_address }
         end
         assert_redirected_to new_session_path
 
         travel 1.hour
-        assert_enqueued_emails 1 do
+        assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
           post passwords_path, params: { email_address: user.email_address }
         end
       end
@@ -128,13 +198,13 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
       user = users(:one)
       sign_in_as(user)
       5.times do |index|
-        assert_enqueued_emails 1 do
+        assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
           patch settings_email_path, params: { user: { password_challenge: "password", unconfirmed_email: "change#{index}@example.test" } }
         end
       end
 
       assert_no_changes -> { user.reload.unconfirmed_email } do
-        assert_no_enqueued_emails do
+        assert_no_enqueued_jobs only: CredentialLinkDeliveryJob do
           patch settings_email_path, params: { user: { password_challenge: "password", unconfirmed_email: "blocked@example.test" } }
         end
       end
@@ -147,13 +217,13 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
       first = users(:one)
       second = users(:two)
       sign_in_as(first)
-      assert_enqueued_emails 1 do
+      assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
         patch settings_email_path, params: { user: { password_challenge: "password", unconfirmed_email: "recipient@example.test" } }
       end
 
       sign_in_as(second)
       assert_no_changes -> { second.reload.unconfirmed_email } do
-        assert_no_enqueued_emails do
+        assert_no_enqueued_jobs only: CredentialLinkDeliveryJob do
           patch settings_email_path, params: { user: { password_challenge: "password", unconfirmed_email: " RECIPIENT@example.test " } }
         end
       end
@@ -239,9 +309,6 @@ class AbuseProtectionTest < ActionDispatch::IntegrationTest
   private
 
   def registration_attributes
-    {
-      first_name: "Test", last_name: "Passenger", email_address: "new-person@example.test",
-      password: "password123", password_confirmation: "password123", registration_acceptance: "1"
-    }
+    { email_address: "new-person@example.test" }
   end
 end

@@ -7,16 +7,10 @@ class Rack::Attack
     req.ip unless req.path.start_with?("/assets")
   end
 
-  # Sign Up Protection (IP): Limit brute force account creation
-  throttle("sign_up/ip", limit: 5, period: 1.minute) do |req|
-    if req.path == "/sign_up" && req.post?
-      req.ip
-    end
-  end
+  signup_ip = ->(req) { req.ip if req.post? && req.path.match?(%r{\A/sign_up(?:\.[^/]+)?\z}) }
 
-  throttle("sign_up/ip/hour", limit: 20, period: 1.hour) do |req|
-    req.ip if req.path == "/sign_up" && req.post?
-  end
+  throttle("sign_up/ip", limit: 5, period: 1.minute, &signup_ip)
+  throttle("sign_up/ip/hour", limit: 20, period: 1.hour, &signup_ip)
 
   # Login Protection (IP): Limit brute force login attempts per IP
   throttle("logins/ip", limit: 5, period: 20.seconds) do |req|

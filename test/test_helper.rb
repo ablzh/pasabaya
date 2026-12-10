@@ -29,7 +29,7 @@ module ActiveSupport
 
     def with_stubbed_method(target, name, value)
       original = target.method(name)
-      target.define_singleton_method(name) { |*args| value.respond_to?(:call) ? value.call(*args) : value }
+      target.define_singleton_method(name) { |*args, &block| value.respond_to?(:call) ? value.call(*args, &block) : value }
       yield
     ensure
       target.define_singleton_method(name, original)

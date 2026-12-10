@@ -60,4 +60,21 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
     assert_nil cookies[:session_id]
   end
+
+  test "session creation rechecks the email address used to authenticate" do
+    authenticated = User.find(@user.id)
+    @user.update!(email_address: "changed@example.test")
+
+    with_stubbed_method(User, :authenticate_by, authenticated) do
+      assert_no_difference("Session.count") do
+        post session_path, params: { email_address: authenticated.email_address, password: "password" }
+      end
+    end
+    assert_redirected_to new_session_path
+    assert_nil cookies[:session_id]
+
+    post session_path, params: { email_address: @user.email_address, password: "password" }
+    assert_redirected_to root_path
+    assert cookies[:session_id]
+  end
 end

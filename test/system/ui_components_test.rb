@@ -28,7 +28,7 @@ class UiComponentsTest < ApplicationSystemTestCase
       Alert::Component.new(title: "#{variant.to_s.titleize} notice", description: "institutional-mailbox-#{'x' * 70}@example.test", variant: variant, classes: "contrast-alert my-3")
     })
     %w[light dark].each do |theme|
-      page.driver.resize(320, 900)
+      page.current_window.resize_to(320, 900)
       set_theme(theme)
       ratios = text_contrast(".contrast-alert p")
       assert_equal Alert::Component::VARIANTS.size * 2, ratios.size

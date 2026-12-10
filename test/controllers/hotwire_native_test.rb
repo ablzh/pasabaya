@@ -12,7 +12,7 @@ class HotwireNativeTest < ActionDispatch::IntegrationTest
       config = response.parsed_body
       assert_equal %w[/rides /trips /communities /settings/profile], config["settings"]["tabs"].pluck("path")
 
-      %w[/session/new /sign_up /passwords/new /passwords/token/edit /rides/new?community_id=1 /rides/1-manila-to-makati/edit /rides/1/reviews/new].each do |path|
+      %w[/session/new /sign_up /sign_up/complete?token=example /sign_up/complete#example /passwords/new /passwords/reset#example /email/confirmation#example /passwords/token/edit /rides/new?community_id=1 /rides/1-manila-to-makati/edit /rides/1/reviews/new].each do |path|
         properties = properties_for(config, path)
         assert_equal "modal", properties["context"], path
         assert_equal false, properties["pull_to_refresh_enabled"]
@@ -178,7 +178,7 @@ class HotwireNativeTest < ActionDispatch::IntegrationTest
     assert_select "input[name='user[unconfirmed_email]'][value='invalid-email']"
     assert_nil user.reload.unconfirmed_email
 
-    assert_enqueued_emails 1 do
+    assert_enqueued_jobs 1, only: CredentialLinkDeliveryJob do
       patch settings_email_url, params: { user: { password_challenge: "password", unconfirmed_email: "native-new@example.com" } }, headers: NATIVE_HEADERS
     end
     assert_response :see_other

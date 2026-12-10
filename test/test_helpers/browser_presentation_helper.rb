@@ -2,7 +2,7 @@
 
 module BrowserPresentationHelper
   def resize_and_visit(width, path, theme = "light")
-    page.driver.resize(width, 844)
+    page.current_window.resize_to(width, 844)
     visit path
     set_theme(theme)
   end

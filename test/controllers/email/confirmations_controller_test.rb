@@ -1,68 +1,64 @@
-# frozen_string_literal: true
-
 require "test_helper"
 
 class Email::ConfirmationsControllerTest < ActionDispatch::IntegrationTest
   setup do
-    @user = User.create!(
-      email_address: "confirm_test@example.com",
-      unconfirmed_email: "new_confirmed@example.com",
-      password: "password123",
-      first_name: "Confirm",
-      last_name: "User"
-    )
+    @user = users(:one)
+    @user.update!(unconfirmed_email: "new-confirmed@example.test")
+    @request = CredentialLinkRequest.issue!(@user, :email_confirmation_v2)
+    @token = @request.generate_token_for(:email_confirmation_v2)
   end
 
-  test "confirms email address with valid token" do
-    token = @user.generate_token_for(:email_confirmation)
+  test "only an explicit confirmation with the proof in the body changes the address" do
+    original = @user.email_address
+    get email_confirmation_path, params: { token: @token }
+    assert_response :success
+    assert_includes response.headers.fetch("Cache-Control"), "no-store"
+    assert_equal "no-referrer", response.headers.fetch("Referrer-Policy")
+    assert_not_includes response.body, @token
+    assert_equal original, @user.reload.email_address
+    post email_confirmation_path(token: @token)
+    assert_redirected_to settings_profile_path
+    assert_equal original, @user.reload.email_address
 
-    get email_confirmation_url(token: token)
-
+    post email_confirmation_path, params: { token: @token }
     assert_redirected_to new_session_path
-    assert_predicate flash[:notice], :present?
-    assert_equal "new_confirmed@example.com", @user.reload.email_address
+    assert_equal "new-confirmed@example.test", @user.reload.email_address
     assert_nil @user.unconfirmed_email
+    post email_confirmation_path, params: { token: @token }
+    assert_redirected_to settings_profile_path
   end
 
-  test "rejects confirmation token for deleted user accounts" do
-    token = @user.generate_token_for(:email_confirmation)
-    Users::AnonymizeService.call(@user)
-
-    get email_confirmation_url(token: token)
-
-    assert_redirected_to root_path
-    assert_predicate flash[:alert], :present?
-  end
-
-  test "rejects confirmation when user has been marked deleted" do
-    # Even if unconfirmed_email were artificially retained on a deleted user
-    token = @user.generate_token_for(:email_confirmation)
-    @user.update_columns(deleted_at: Time.current)
-
-    get email_confirmation_url(token: token)
-
-    assert_redirected_to root_path
-    assert_predicate flash[:alert], :present?
-  end
-
-  test "rejects invalid confirmation token" do
-    get email_confirmation_url(token: "invalid_token_value")
-
-    assert_redirected_to root_path
-    assert_predicate flash[:alert], :present?
-  end
-
-  test "rejects confirmation loaded before deletion" do
-    stale_user = User.find(@user.id)
-    token = stale_user.generate_token_for(:email_confirmation)
-    assert Users::AnonymizeService.call(@user)
-
-    with_stubbed_method(User, :find_by_token_for, stale_user) do
-      get email_confirmation_url(token: token)
+  test "settings hides expired pending addresses independently of the cleanup schedule" do
+    sign_in_as(@user)
+    get settings_profile_path
+    assert_response :success
+    assert_includes css_select("#email_change_form").sole.text, @user.unconfirmed_email
+    assert_select "#email_change_user_unconfirmed_email[value=?]", @user.unconfirmed_email
+    travel 8.days do
+      get settings_profile_path
+      assert_response :success
+      assert_not_includes css_select("#email_change_form").sole.text, @user.unconfirmed_email
+      assert_empty css_select("#email_change_user_unconfirmed_email").sole["value"].to_s
     end
+  end
 
-    assert_redirected_to root_path
-    assert_predicate flash[:alert], :present?
+  test "confirmation is rejected after account deletion" do
+    assert Users::AnonymizeService.call(@user)
+    assert_empty @user.credential_link_requests
+    post email_confirmation_path, params: { token: @token }
+    assert_redirected_to settings_profile_path
     assert_match(/@deleted\.pasabaya\.app\z/, @user.reload.email_address)
+  end
+
+  test "recovery and a later request for the same address do not revive an old confirmation" do
+    recovery = CredentialLinkRequest.issue!(@user, :password_reset_v2).generate_token_for(:password_reset_v2)
+    post reset_password_path, params: { token: recovery, password: "new-password", password_confirmation: "new-password" }
+    assert_nil @user.reload.unconfirmed_email
+    @user.update!(unconfirmed_email: "new-confirmed@example.test")
+    latest = CredentialLinkRequest.issue!(@user, :email_confirmation_v2)
+    post email_confirmation_path, params: { token: @token }
+    assert_redirected_to settings_profile_path
+    post email_confirmation_path, params: { token: latest.generate_token_for(:email_confirmation_v2) }
+    assert_redirected_to new_session_path
   end
 end

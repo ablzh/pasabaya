@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
 namespace :retention do
+  desc "Report abandoned upload candidates and recorded bytes without removing files"
+  task abandoned_uploads: :environment do
+    puts PurgeAbandonedBlobJob.report
+  end
+
   desc "Initialize an empty deletion registry on a new installation only (never after restoring a backup)"
   task initialize_registry: :environment do
     Users::DeletionRegistry.initialize!
@@ -9,13 +14,15 @@ namespace :retention do
     end
   end
 
-  desc "Scrub expired data (expired chat conversations, expired memberships) and re-apply account deletions after database snapshot restoration"
+  desc "Scrub expired chat, memberships, and signup requests and re-apply account deletions after database snapshot restoration"
   task scrub: :environment do
     count = ChatMessage.purge_expired!.count
     puts "Retention scrub complete. Purged #{count} chat messages from expired conversations."
 
     CommunityMembership.revoke_expired!
     puts "Revoked expired community memberships."
+
+    puts "Purged #{RegistrationRequest.purge_expired!} expired signup requests."
 
     # Close the journal before replaying: anonymization may append to it.
     deletions = []

@@ -3,8 +3,8 @@ require "application_system_test_case"
 class HotwireNativeSystemTest < ApplicationSystemTestCase
   test "native presentation keeps login errors, trips and logout usable at phone width" do
     page.current_window.resize_to(390, 844)
-    previous_headers = page.driver.headers
-    page.driver.headers = { "User-Agent" => "Mozilla/5.0 Hotwire Native Android" }
+    previous_headers = page.driver.browser.headers.get
+    page.driver.browser.headers.set({ "User-Agent" => "Mozilla/5.0 Hotwire Native Android" })
 
     visit trips_path
     assert_title "Sign in"
@@ -31,13 +31,13 @@ class HotwireNativeSystemTest < ApplicationSystemTestCase
     assert_title "Sign in"
     assert_no_selector "#native_navigation button", text: "Sign out"
   ensure
-    page.driver.headers = previous_headers if previous_headers
+    page.driver.browser.headers.set(previous_headers) if previous_headers
   end
 
   test "native profile keeps full name visible even when user has no active posts" do
     page.current_window.resize_to(390, 844)
-    previous_headers = page.driver.headers
-    page.driver.headers = { "User-Agent" => "Mozilla/5.0 Hotwire Native iOS" }
+    previous_headers = page.driver.browser.headers.get
+    page.driver.browser.headers.set({ "User-Agent" => "Mozilla/5.0 Hotwire Native iOS" })
 
     user = users(:two)
     user.ride_posts.destroy_all
@@ -48,6 +48,6 @@ class HotwireNativeSystemTest < ApplicationSystemTestCase
     assert_title "Profile"
     assert_selector "h1[data-profile-name]", text: "#{user.first_name} #{user.last_name}", visible: true
   ensure
-    page.driver.headers = previous_headers if previous_headers
+    page.driver.browser.headers.set(previous_headers) if previous_headers
   end
 end

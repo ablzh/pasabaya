@@ -7,11 +7,10 @@ require "uri"
 class AnalyticsPrivacyTest < ApplicationSystemTestCase
   test "direct reset visits and failed submissions do not contact analytics" do
     with_production_analytics do
-      token = users(:one).password_reset_token
-      visit edit_password_path(token, email: "private-reset@example.com")
+      token = CredentialLinkRequest.issue!(users(:one), :password_reset_v2).generate_token_for(:password_reset_v2)
+      visit reset_password_path(anchor: token)
       assert_selector "#password_reset_form"
-      page.refresh
-      assert_selector "#password_reset_form"
+      assert_current_path reset_password_path
       assert_analytics_paths []
 
       submit_invalid_password
@@ -26,14 +25,14 @@ class AnalyticsPrivacyTest < ApplicationSystemTestCase
 
   test "public visits count once and Turbo navigation never exposes reset URLs" do
     with_production_analytics do
-      token = users(:one).password_reset_token
+      token = CredentialLinkRequest.issue!(users(:one), :password_reset_v2).generate_token_for(:password_reset_v2)
       visit root_path(token: token, email: "private-query@example.com")
       assert_analytics_paths [ "/" ]
       page.refresh
       assert_analytics_paths [ "/", "/" ]
       page.execute_script("window.analyticsDocumentMarker = 'same-document'")
 
-      page.execute_script("Turbo.visit(arguments[0])", edit_password_path(token, email: "private-reset@example.com"))
+      page.execute_script("Turbo.visit(arguments[0])", reset_password_path(anchor: token))
       assert_selector "#password_reset_form"
       assert_equal "same-document", page.evaluate_script("window.analyticsDocumentMarker")
       assert_analytics_paths [ "/", "/" ]
@@ -122,7 +121,7 @@ class AnalyticsPrivacyTest < ApplicationSystemTestCase
         raise Capybara::ExpectationNotMet, "Waiting for the expected public pageviews"
       end
     end
-    page.driver.wait_for_network_idle
+    page.driver.browser.network.wait_for_idle
     assert_equal paths, @analytics_requests.map { |request| request.fetch(:parameters).fetch("p") }
     assert_empty @sdk_requests, "The third-party SDK must never load"
   end

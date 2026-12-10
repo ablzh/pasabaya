@@ -1,5 +1,9 @@
 # Preview all emails at http://localhost:3000/rails/mailers/user_mailer
 class UserMailerPreview < ActionMailer::Preview
+  def email_confirmation
+    CredentialLinkSampleMailer.email_confirmation
+  end
+
   def community_survey
     user = User.where(deleted_at: nil, banned_at: nil).first || User.new(
       first_name: "Juan",

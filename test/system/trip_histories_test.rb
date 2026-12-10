@@ -6,7 +6,7 @@ class TripHistoriesTest < ApplicationSystemTestCase
     attributes = ride.attributes.except("id").merge("status" => RidePost.statuses[:completed], "departure_date" => 3.days.ago.to_date,
       "departure_time" => 3.days.ago, "created_at" => 4.days.ago.change(usec: 0))
     ids = RidePost.insert_all!(Array.new(25) { attributes.dup }, returning: %w[id]).rows.flatten.sort.reverse
-    page.driver.resize(320, 844)
+    page.current_window.resize_to(320, 844)
     sign_in(users(:one))
     visit trips_path
     assert_selector "#profile-history #ride_post_#{ids.first}"

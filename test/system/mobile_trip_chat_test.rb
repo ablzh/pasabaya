@@ -4,14 +4,14 @@ class MobileTripChatTest < ApplicationSystemTestCase
   setup do
     @ride = ride_posts(:one)
     bookings(:one).update_columns(status: Booking.statuses[:accepted], accepted_at: 1.hour.ago)
-    page.driver.resize(390, 844)
+    page.current_window.resize_to(390, 844)
     sign_in(users(:two))
   end
 
   test "mobile discussion fills viewport and restores trip and desktop navigation" do
     previous_forgery_protection = ApplicationController.allow_forgery_protection
     ApplicationController.allow_forgery_protection = true
-    page.driver.resize(375, 812)
+    page.current_window.resize_to(375, 812)
     visit ride_post_path(@ride, tab: "chat")
     assert_selector "#chat_message_form input[name='authenticity_token']", visible: :hidden
     assert_selector "#chat_message_form input"
@@ -35,7 +35,7 @@ class MobileTripChatTest < ApplicationSystemTestCase
     click_button "Live Chat"
     assert_selector "#chat_message_form input:focus"
     assert_chat_fits(812)
-    page.driver.resize(1440, 900)
+    page.current_window.resize_to(1440, 900)
     assert_selector ".web-navigation"
     assert_selector ".web-footer"
     assert_selector "#chat_message_form input"
@@ -67,7 +67,7 @@ class MobileTripChatTest < ApplicationSystemTestCase
     assert_chat_fits(420, top: 30)
     fill_in "Coordination message", with: "Composer stays reachable"
     page.execute_script("delete window.visualViewport.height; delete window.visualViewport.offsetTop")
-    page.driver.resize(740, 390)
+    page.current_window.resize_to(740, 390)
     page.execute_script("window.visualViewport.dispatchEvent(new Event('resize'))")
     assert_chat_fits(390)
     find(".chat-deadlines summary").click
@@ -90,7 +90,7 @@ class MobileTripChatTest < ApplicationSystemTestCase
     @ride.chat_messages.create!(user: @ride.user, body: "New message while reading history")
     assert_selector ".chat-message", text: "New message while reading history", visible: :all
     assert_in_delta 0, page.evaluate_script("document.querySelector('#chat_messages_list').scrollTop"), 1
-    page.driver.resize(740, 390)
+    page.current_window.resize_to(740, 390)
     page.execute_script("window.visualViewport.dispatchEvent(new Event('resize'))")
     assert_chat_fits(390)
     assert_in_delta 0, page.evaluate_script("document.querySelector('#chat_messages_list').scrollTop"), 1
@@ -122,7 +122,7 @@ class MobileTripChatTest < ApplicationSystemTestCase
       20.times { |index| @ride.chat_messages.create!(user: @ride.user, body: "History #{index}. " * 10) }
     end
     [ [ 320, 844 ], [ 390, 420 ], [ 1440, 900 ] ].each do |width, height|
-      page.driver.resize(width, height)
+      page.current_window.resize_to(width, height)
       visit ride_post_path(@ride, tab: "chat")
       assert_selector "#chat_message_form input"
       assert_no_selector ".chat-deadline-policy[open]"
@@ -151,7 +151,7 @@ class MobileTripChatTest < ApplicationSystemTestCase
     Prosopite.pause do
       20.times { |index| @ride.chat_messages.create!(user: @ride.user, body: "History #{index}. " * 10) }
     end
-    page.driver.resize(390, 420)
+    page.current_window.resize_to(390, 420)
     visit ride_post_path(@ride, tab: "chat")
     assert_at_bottom
 

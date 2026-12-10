@@ -108,6 +108,7 @@ module Users
     def destroy_ephemeral_associations!(orig_email, orig_unconfirmed)
       # Terminate active sessions immediately
       user.sessions.destroy_all
+      user.credential_link_requests.delete_all
 
       # Purge user chat messages
       user.chat_messages.destroy_all
