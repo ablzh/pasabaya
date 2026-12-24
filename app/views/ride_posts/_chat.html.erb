@@ -41,7 +41,7 @@
            data-chat-scroll-target="messages"
            role="log" aria-label="Trip messages" aria-live="polite"
            class="flex-1 min-h-0 min-w-0 p-4 sm:p-6 overflow-y-auto space-y-3.5 bg-neutral-50/30 dark:bg-neutral-900/40">
-          <% if @has_earlier_messages %>
+          <% if has_earlier_messages %>
             <button id="<%= dom_id(ride_post, :earlier_messages) %>" type="button" data-chat-scroll-target="earlier" data-action="chat-scroll#loadEarlier" class="underline text-sm">Load earlier messages</button>
           <% end %>
           <%= render partial: "chat_messages/chat_message", collection: chat_messages %>
