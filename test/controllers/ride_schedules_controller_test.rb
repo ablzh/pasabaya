@@ -12,6 +12,27 @@ class RideSchedulesControllerTest < ActionDispatch::IntegrationTest
 
   teardown { travel_back }
 
+  test "conversion prevents both publication paths while the series remains editable" do
+    source = @driver.ride_posts.create!(status: :draft, origin: @origin, destination: @destination, seats: 3, departure_time: 1.day.from_now)
+    post ride_posts_url, params: { ride_type: "regular", ride_post: @params.merge(source_ride_post_id: source.id), intent: "publish" }
+    schedule = @driver.ride_schedules.find_by!(source_ride_post_id: source.id)
+    patch publish_ride_post_url(source)
+    assert source.reload.draft?
+    patch ride_post_url(source), params: { ride_post: { notes: "New details" }, intent: "publish" }
+    assert source.reload.draft?
+    patch ride_schedule_url(schedule), params: { ride_schedule: { notes: "New schedule notes" } }
+    assert_equal "New schedule notes", schedule.reload.notes
+  end
+
+  test "a hub-only draft requires a hub and remains private when corrected" do
+    attributes = { visibility: "hub_only", notes: "Private" }
+    post ride_posts_url, params: { ride_type: "regular", ride_post: attributes, intent: "draft" }
+    assert_response :unprocessable_content
+    assert_select "[aria-invalid=true], [role=alert]", minimum: 1
+    post ride_posts_url, params: { ride_type: "regular", ride_post: attributes.merge(community_id: communities(:one).id), intent: "draft" }
+    assert @driver.ride_schedules.last.draft?
+  end
+
   test "publishing creates independent dates and search groups the schedule after filtering" do
     ride_posts(:one).update_columns(departure_date: Date.new(2026, 10, 30), departure_time: Time.zone.local(2026, 10, 30, 8))
     post ride_posts_url, params: { ride_type: "regular", ride_post: @params, intent: "publish" }

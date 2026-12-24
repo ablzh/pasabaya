@@ -111,10 +111,13 @@ class RidePostsController < ApplicationController
 
   # PATCH/PUT /rides/:id
   def update
-    @ride_post.assign_attributes(ride_post_params)
-    @ride_post.status = :active if params[:intent] == "publish" && @ride_post.draft?
+    saved = @ride_post.with_lock do
+      @ride_post.assign_attributes(ride_post_params)
+      @ride_post.status = :active if params[:intent] == "publish" && @ride_post.draft?
+      @ride_post.save
+    end
 
-    if @ride_post.save
+    if saved
       redirect_to @ride_post, notice: "Ride post was successfully updated.", status: :see_other
     else
       render :edit, status: :unprocessable_content
