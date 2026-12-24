@@ -10,6 +10,44 @@ class ChatMessagesControllerTest < ActionDispatch::IntegrationTest
     @booking = bookings(:one)
   end
 
+  test "a new passenger can page through all retained messages with tied timestamps" do
+    time = 20.minutes.ago
+    @ride.chat_messages.insert_all!(101.times.map { |i| { user_id: @driver.id, body: "Earlier #{i}", created_at: time } })
+    Bookings::AcceptService.call(@booking, actor: @driver)
+    sign_in_as(@passenger)
+    ids = @ride.chat_messages.order(:id).ids
+    get ride_post_chat_messages_url(@ride), params: { before: ids.second }, as: :json
+    assert_response :success
+    assert_includes response.headers["Cache-Control"], "no-store"
+    assert_equal [ ids.first ], Nokogiri::HTML.fragment(response.parsed_body.fetch("html")).css("[data-message-id]").map { |node| node["data-message-id"].to_i }
+    get ride_post_chat_messages_url(@ride), params: { after: 0 }, as: :json
+    assert_equal ids[99], response.parsed_body.fetch("cursor")
+    assert response.parsed_body.fetch("more")
+    get ride_post_chat_messages_url(@ride), params: { after: ids[99] }, as: :json
+    assert_includes response.parsed_body.fetch("html"), "Earlier 100"
+    assert_not response.parsed_body.fetch("more")
+    get ride_post_chat_messages_url(ride_posts(:two)), params: { before: ids.second }, as: :json
+    assert_not_includes response.body, "Earlier 0"
+    Bookings::CancelService.call(@booking, actor: @passenger)
+    get ride_post_chat_messages_url(@ride), params: { before: ids.second }, as: :json
+    assert_response :forbidden
+    assert_not_includes response.body, "Earlier 0"
+  end
+
+  test "history rechecks the hub and expiry on every batch" do
+    @booking.update_columns(status: :accepted, accepted_at: 1.hour.ago)
+    @ride.update_columns(visibility: :hub_only, community_id: communities(:two).id)
+    sign_in_as(@passenger)
+    get ride_post_chat_messages_url(@ride), params: { after: 0 }, as: :json
+    assert_response :success
+    community_memberships(:two).update_columns(revoked_at: Time.current)
+    get ride_post_chat_messages_url(@ride), params: { after: 0 }, as: :json
+    assert_response :forbidden
+    @ride.update_columns(visibility: :public_ride, departure_time: 32.days.ago)
+    get ride_post_chat_messages_url(@ride), params: { after: 0 }, as: :json
+    assert_response :forbidden
+  end
+
   test "a cable outage still returns the saved message directly" do
     @booking.update_columns(status: :accepted)
     sign_in_as(@passenger)

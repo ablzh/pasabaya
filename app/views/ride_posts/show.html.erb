@@ -285,7 +285,7 @@
 
     <%# PANE 2: LIVE COORDINATION CHAT %>
     <% if can_chat %>
-      <%= render "ride_posts/chat", ride_post: @ride_post, chat_messages: @chat_messages, chat_message: @chat_message, participant_count: @chat_participant_count, chat_active: chat_active, chat_unlocked: @chat_unlocked, chat_writable: @chat_writable %>
+      <%= render "ride_posts/chat", ride_post: @ride_post, chat_messages: @chat_messages, has_earlier_messages: @has_earlier_messages, chat_message: @chat_message, participant_count: @chat_participant_count, chat_active: chat_active, chat_unlocked: @chat_unlocked, chat_writable: @chat_writable %>
     <% end %>
   </div>
 </div>

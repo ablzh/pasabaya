@@ -1,10 +1,12 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["messages", "input", "message", "status", "coordinationNotice"]
+  static targets = ["messages", "input", "message", "status", "coordinationNotice", "earlier"]
   static values = {
     currentUserId: Number,
     readUrl: String,
+    historyUrl: String,
+    cursor: Number,
     messagingClosesAt: String,
     historyUnavailableAt: String,
     serverNow: String,
@@ -22,6 +24,16 @@ export default class extends Controller {
     this.lastMarkedMessageId = 0
     this.boundCheckDeadlines = this.checkDeadlines.bind(this)
     this.boundOnChatOpened = this.onChatOpened.bind(this)
+    this.onVisibility = () => this.isForeground() ? this.scheduleSync(0) : this.stopSync()
+    this.onStream = (event) => {
+      const stream = event.target
+      if (stream.action !== "append" || stream.target !== "chat_messages_list" || !this.hasMessagesTarget) return
+
+      // Turbo otherwise moves a duplicate POST / Cable row to the end.
+      event.preventDefault()
+      this.mergeRows(stream.templateElement.content.cloneNode(true))
+      this.scheduleSync(80)
+    }
   }
 
   messageTargetConnected(message) {
@@ -34,6 +46,20 @@ export default class extends Controller {
 
   connect() {
     this.deadlineMonitoringReady = true
+    this.revoked = false
+    this.retryDelay = 0
+    this.completeId = this.cursorValue
+    document.addEventListener("turbo:before-stream-render", this.onStream)
+    document.addEventListener("trip-view:chatClosed", this.onVisibility)
+    document.addEventListener("visibilitychange", this.onVisibility)
+    window.addEventListener("online", this.onVisibility)
+    window.addEventListener("focus", this.onVisibility)
+    const source = this.element.querySelector("turbo-cable-stream-source")
+    if (source) {
+      this.connectionObserver = new MutationObserver(this.onVisibility)
+      this.connectionObserver.observe(source, { attributes: true, attributeFilter: ["connected"] })
+    }
+    this.scheduleSync(0)
     this.updateViewport()
     this.checkDeadlines()
     this.scrollToBottom()
@@ -63,6 +89,13 @@ export default class extends Controller {
   }
 
   disconnect() {
+    this.stopSync()
+    this.connectionObserver?.disconnect()
+    document.removeEventListener("turbo:before-stream-render", this.onStream)
+    document.removeEventListener("trip-view:chatClosed", this.onVisibility)
+    document.removeEventListener("visibilitychange", this.onVisibility)
+    window.removeEventListener("online", this.onVisibility)
+    window.removeEventListener("focus", this.onVisibility)
     this.deadlineMonitoringReady = false
     if (this.observer) {
       this.observer.disconnect()
@@ -82,10 +115,117 @@ export default class extends Controller {
   }
 
   onChatOpened() {
+    this.scheduleSync(0)
     requestAnimationFrame(() => {
       this.scrollToBottom()
       this.checkAndMarkRead()
     })
+  }
+
+  cursorValueChanged(value) {
+    if (!this.deadlineMonitoringReady) return
+    this.stopSync()
+    this.completeId = value
+    this.hasGap = false
+    this.scheduleSync(0)
+  }
+
+  stopSync() {
+    clearTimeout(this.poll)
+    this.request?.abort()
+    this.request = null
+  }
+
+  revoke() {
+    if (!this.element.isConnected || this.revoked) return
+    this.revoked = true
+    this.stopSync()
+    clearTimeout(this.deadlineTimer)
+    this.element.replaceChildren()
+    window.Turbo.visit(window.location.href, { action: "replace" })
+  }
+
+  scheduleSync(delay) {
+    clearTimeout(this.poll)
+    if (this.revoked || !this.hasMessagesTarget || !this.isForeground()) return
+    this.poll = setTimeout(() => this.fetchBatch(false), delay)
+  }
+
+  loadEarlier() {
+    this.fetchBatch(true)
+  }
+
+  async fetchBatch(earlier) {
+    if (this.request || this.revoked || !this.isForeground() || !this.hasMessagesTarget) return
+    if (earlier && !this.hasMessageTarget) return
+    const request = new AbortController()
+    this.request = request
+    const timeout = setTimeout(() => request.abort(), 15000)
+    const url = new URL(this.historyUrlValue, location.href)
+    if (earlier) url.searchParams.set("before", this.messageTargets[0].dataset.messageId)
+    else url.searchParams.set("after", this.completeId)
+    if (this.hasEarlierTarget) this.earlierTarget.disabled = true
+    let delay = 5000
+    try {
+      const response = await fetch(url, {
+        headers: { Accept: "application/json" }, cache: "no-store", signal: request.signal
+      })
+      if (this.request !== request) return
+      if (response.redirected || [401, 403, 404].includes(response.status)) return this.revoke()
+      if (response.status === 409) {
+        // An account scrub can remove the cursor itself.
+        const missing = Number(url.searchParams.get(earlier ? "before" : "after"))
+        this.messageTargets.find(row => Number(row.dataset.messageId) === missing)?.remove()
+        this.completeId = 0
+        this.hasGap = true
+        delay = 0
+        return
+      }
+      if (!response.ok) throw new Error("Chat history unavailable")
+      const batch = await response.json()
+      if (this.request !== request || !this.hasMessagesTarget || !this.isForeground() || this.revoked) return
+      this.retryDelay = 0
+      const template = document.createElement("template")
+      template.innerHTML = batch.html
+      if (batch.html) this.mergeRows(template.content, earlier)
+      if (earlier) {
+        if (!batch.more && this.hasEarlierTarget) this.earlierTarget.remove()
+      } else {
+        // Only a contiguous server response advances the read cursor.
+        this.completeId = batch.cursor
+        this.hasGap = batch.more
+        const latest = this.messagesTarget.lastElementChild
+        if (batch.more || (latest && Number(latest.dataset.messageId) > batch.cursor)) delay = 0
+        this.checkAndMarkRead()
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        this.retryDelay = Math.min(60000, (this.retryDelay || 5000) * 2)
+        delay = this.retryDelay
+      }
+    } finally {
+      clearTimeout(timeout)
+      if (this.request === request) {
+        this.request = null
+        if (this.hasEarlierTarget) this.earlierTarget.disabled = false
+        this.scheduleSync(delay)
+      }
+    }
+  }
+
+  mergeRows(fragment, earlier = false) {
+    const list = this.messagesTarget
+    const rows = this.messageTargets
+    const anchor = rows.find(row => row.getBoundingClientRect().bottom > list.getBoundingClientRect().top)
+    const top = anchor?.getBoundingClientRect().top
+    if (earlier) this.followLatest = false
+    for (const row of fragment.querySelectorAll("[data-message-id]")) {
+      if (document.getElementById(row.id)) continue
+      const next = rows.find(item => item.dataset.sentAt > row.dataset.sentAt ||
+        (item.dataset.sentAt === row.dataset.sentAt && Number(item.dataset.messageId) > Number(row.dataset.messageId)))
+      list.insertBefore(row, next || null)
+    }
+    if (!this.followLatest && anchor) list.scrollTop += anchor.getBoundingClientRect().top - top
   }
 
   messagingClosesAtValueChanged() {
@@ -115,6 +255,8 @@ export default class extends Controller {
     const history = Date.parse(this.historyUnavailableAtValue)
     const messaging = Date.parse(this.messagingClosesAtValue)
     if (Number.isFinite(history) && now >= history) {
+      this.revoked = true
+      this.stopSync()
       this.element.replaceChildren()
       this.element.textContent = "Chat history for this trip is no longer available."
       window.Turbo.visit(window.location.href, { action: "replace" })
@@ -178,6 +320,7 @@ export default class extends Controller {
     if (!this.hasMessagesTarget) return
 
     requestAnimationFrame(() => {
+      if (!this.hasMessagesTarget || !this.followLatest) return
       this.messagesTarget.scrollTop = this.messagesTarget.scrollHeight
       this.checkAndMarkRead()
     })
@@ -211,7 +354,7 @@ export default class extends Controller {
 
     const lastMessage = messages[messages.length - 1]
     const lastMessageId = Number(lastMessage.dataset.messageId)
-    if (!lastMessageId || lastMessageId <= this.lastMarkedMessageId) return
+    if (!lastMessageId || lastMessageId !== this.completeId || this.hasGap || lastMessageId <= this.lastMarkedMessageId) return
 
     this.sendMarkRead(lastMessageId)
   }
@@ -231,6 +374,7 @@ export default class extends Controller {
       },
       body: formData
     }).then((response) => {
+      if (response.redirected || [401, 403, 404].includes(response.status)) this.revoke()
       if (!response.ok) this.lastMarkedMessageId = 0
     }).catch(() => {
       this.lastMarkedMessageId = 0

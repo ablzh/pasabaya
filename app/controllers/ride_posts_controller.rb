@@ -193,7 +193,10 @@ class RidePostsController < ApplicationController
     @chat_unlocked = @ride_post.chat_unlocked?
     @chat_writable = @ride_post.chat_writable?
     @chat_participant_count = ([ @ride_post.user_id ] + @ride_post.previously_accepted_bookings.pluck(:passenger_id)).uniq.size
-    @chat_messages = @ride_post.chat_messages.visible.includes(user: { avatar_attachment: :blob }).order(created_at: :desc, id: :desc).limit(100).to_a.reverse
+    @chat_messages = @ride_post.chat_messages.visible.includes(user: { avatar_attachment: :blob }).order(created_at: :desc, id: :desc).limit(ChatMessage::PAGE_SIZE + 1).to_a
+    @has_earlier_messages = @chat_messages.size > ChatMessage::PAGE_SIZE
+    @chat_messages.pop if @has_earlier_messages
+    @chat_messages.reverse!
     @chat_message = @ride_post.chat_messages.build
   end
 

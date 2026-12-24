@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class ChatMessage < ApplicationRecord
+  PAGE_SIZE = 100
+
   belongs_to :ride_post
   belongs_to :user
 

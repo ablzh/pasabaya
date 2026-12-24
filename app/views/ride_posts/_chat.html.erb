@@ -1,5 +1,5 @@
 <div id="trip-chat-pane" data-trip-view-target="chatPane" class="<%= 'hidden' unless chat_active %>" role="tabpanel" aria-labelledby="trip-chat-tab">
-  <div id="<%= dom_id(ride_post, :chat) %>" class="trip-chat bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-3xl shadow-sm overflow-hidden flex flex-col" data-controller="chat-scroll" data-chat-scroll-messaging-closes-at-value="<%= ride_post.chat_messaging_closes_at&.iso8601(6) %>" data-chat-scroll-history-unavailable-at-value="<%= ride_post.chat_history_unavailable_at&.iso8601(6) %>" data-chat-scroll-server-now-value="<%= Time.current.iso8601(6) %>" data-chat-scroll-writable-value="<%= chat_writable %>" data-chat-scroll-current-user-id-value="<%= Current.user.id %>" data-chat-scroll-read-url-value="<%= ride_post_chat_reads_path(ride_post) %>">
+  <div id="<%= dom_id(ride_post, :chat) %>" class="trip-chat bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-3xl shadow-sm overflow-hidden flex flex-col" data-controller="chat-scroll" data-chat-scroll-messaging-closes-at-value="<%= ride_post.chat_messaging_closes_at&.iso8601(6) %>" data-chat-scroll-history-unavailable-at-value="<%= ride_post.chat_history_unavailable_at&.iso8601(6) %>" data-chat-scroll-server-now-value="<%= Time.current.iso8601(6) %>" data-chat-scroll-writable-value="<%= chat_writable %>" data-chat-scroll-current-user-id-value="<%= Current.user.id %>" data-chat-scroll-history-url-value="<%= ride_post_chat_messages_path(ride_post) %>" data-chat-scroll-cursor-value="<%= chat_messages.last&.id || 0 %>" data-chat-scroll-read-url-value="<%= ride_post_chat_reads_path(ride_post) %>">
     <%# Chat Header %>
     <div class="chat-header px-3 py-3 sm:px-5 sm:py-4 border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between bg-neutral-50/60 dark:bg-neutral-800/40">
       <div class="flex items-center gap-3 min-w-0 flex-1">
@@ -41,6 +41,9 @@
            data-chat-scroll-target="messages"
            role="log" aria-label="Trip messages" aria-live="polite"
            class="flex-1 min-h-0 min-w-0 p-4 sm:p-6 overflow-y-auto space-y-3.5 bg-neutral-50/30 dark:bg-neutral-900/40">
+          <% if has_earlier_messages %>
+            <button id="<%= dom_id(ride_post, :earlier_messages) %>" type="button" data-chat-scroll-target="earlier" data-action="chat-scroll#loadEarlier" class="underline text-sm">Load earlier messages</button>
+          <% end %>
           <%= render partial: "chat_messages/chat_message", collection: chat_messages %>
           <div id="chat_messages_empty" class="flex flex-col items-center justify-center h-full text-center py-12 text-neutral-400 dark:text-neutral-500 space-y-2">
             <p class="text-sm font-medium">No messages yet.</p>

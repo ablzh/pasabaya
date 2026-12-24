@@ -75,6 +75,7 @@ export default class extends Controller {
         window.dispatchEvent(new Event("resize"))
       } else {
         this.chatPaneTarget.classList.add("hidden")
+        document.dispatchEvent(new CustomEvent("trip-view:chatClosed"))
       }
     }
 

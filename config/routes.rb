@@ -26,7 +26,7 @@ Rails.application.routes.draw do
       patch :reopen_requests
     end
     resources :bookings, only: [ :create ]
-    resources :chat_messages, only: [ :create ]
+    resources :chat_messages, only: %i[index create]
     resources :chat_reads, only: [ :create ]
     resources :reviews, only: [ :new, :create ], controller: "trip_reviews"
   end
