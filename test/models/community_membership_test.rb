@@ -14,6 +14,22 @@ class CommunityMembershipTest < ActiveSupport::TestCase
     )
   end
 
+  test "an expiry sweep rechecks the selected record after renewal starts" do
+    member = community_memberships(:one)
+    member.update_columns(expires_at: 1.minute.ago)
+    stale = CommunityMembership.expired.find(member.id)
+    member.update!(verified_at: nil, expires_at: nil)
+    token = member.generate_token_for(:verification)
+    selected = Object.new
+    selected.define_singleton_method(:find_each) { |&block| block.call(stale) }
+    with_stubbed_method(CommunityMembership, :expired, selected) { CommunityMembership.revoke_expired! }
+    assert member.reload.pending_verification?
+    assert_equal member, CommunityMembership.find_by_token_for(:verification, token)
+    travel 24.hours + 1.second do
+      assert_nil CommunityMembership.find_by_token_for(:verification, token)
+    end
+  end
+
   test "valid membership with matching domain" do
     membership = CommunityMembership.new(
       user: @user,

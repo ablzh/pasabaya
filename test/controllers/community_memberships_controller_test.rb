@@ -14,6 +14,20 @@ class CommunityMembershipsControllerTest < ActionDispatch::IntegrationTest
     )
   end
 
+  test "renewal preserves the full verification window across the hourly sweep" do
+    member = community_memberships(:one)
+    member.update_columns(expires_at: 1.hour.ago)
+    sign_in_as(member.user)
+    post community_memberships_url(@community), params: { institutional_email: member.institutional_email }
+    assert_nil member.reload.expires_at
+    token = member.generate_token_for(:verification)
+    travel 23.hours do
+      CommunityMembership.revoke_expired!
+      get verify_community_membership_url(token: token)
+      assert member.reload.verified?
+    end
+  end
+
   test "create requires authentication" do
     post community_memberships_url(@community), params: { institutional_email: "cand@accenture.com" }
     assert_response :see_other
