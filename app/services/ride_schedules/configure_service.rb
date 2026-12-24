@@ -11,6 +11,7 @@ module RideSchedules
         owner = User.lock.find(actor.id)
         raise Error, "This account cannot change schedules" if owner.access_blocked?
 
+        previous = schedule.dup if schedule.persisted? && !schedule.draft?
         schedule.assign_attributes(attributes)
         schedule.user = owner if schedule.user_id == owner.id
         raise Error, "The schedule must belong to its driver" unless schedule.user_id == actor.id
@@ -19,6 +20,7 @@ module RideSchedules
           raise Error, "Only a private draft without bookings can be converted" unless source.draft? && source.bookings.empty?
         end
         schedule.save!
+        MaterializeService.reconcile(schedule, previous) if previous
         MaterializeService.call(schedule)
         schedule
       end

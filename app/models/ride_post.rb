@@ -64,8 +64,10 @@ class RidePost < ApplicationRecord
   validate :bookable_offering_requirements, if: -> { !draft? && !canceled? && !completed? }
   validate :lock_attributes_when_accepted_bookings_exist, on: :update
   validate :scheduled_departure_date_is_fixed
+  validate :preserve_converted_draft, on: :update
 
   before_validation :sync_departure_fields
+  before_validation :remember_schedule_exception, on: :update
   before_validation :initialize_remaining_seats, on: :create
   before_validation :sync_remaining_seats_with_capacity, on: :update
   before_validation :preload_locations, if: -> { origin_id.present? && destination_id.present? }
@@ -473,6 +475,13 @@ class RidePost < ApplicationRecord
     end
   end
 
+  def remember_schedule_exception
+    return if ride_schedule_id.blank? || Array(validation_context).include?(:schedule_generation)
+
+    fields = RideSchedule::OFFER_FIELDS + %w[departure_date departure_time]
+    self.schedule_exception = true if (changes.keys & fields).any?
+  end
+
   def initialize_remaining_seats
     self.remaining_seats ||= seats if seats.present?
   end
@@ -646,6 +655,13 @@ class RidePost < ApplicationRecord
     end
   end
 
+  def preserve_converted_draft
+    return unless will_save_change_to_status?(from: "draft") && !draft?
+    return unless RideSchedule.exists?(source_ride_post_id: id)
+
+    errors.add(:base, :schedule_source, message: "This draft was converted to a regular ride. Edit the schedule instead.")
+  end
+
   def scheduled_departure_date_is_fixed
     if ride_schedule_id.present? && departure_date != schedule_date
       errors.add(:departure_date, "cannot be moved for a regular departure; cancel it and post a separate ride")
@@ -663,7 +679,12 @@ class RidePost < ApplicationRecord
   def driver_must_be_verified_community_member
     return unless user && community_id
 
-    unless user.verified_member_of?(community_id)
+    verified = if Array(validation_context).include?(:schedule_generation) && user.community_memberships.loaded?
+      user.community_memberships.any? { |membership| membership.community_id == community_id && membership.verified? }
+    else
+      user.verified_member_of?(community_id)
+    end
+    unless verified
       errors.add(:community, :unverified_membership, message: "requires an active verified membership")
     end
   end

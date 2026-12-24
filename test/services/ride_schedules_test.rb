@@ -18,6 +18,44 @@ class RideSchedulesTest < ActiveSupport::TestCase
 
   teardown { travel_back }
 
+  test "a customized date survives refresh, a matching template, weekday removal and a shorter end date" do
+    date = @first.departure_date
+    @first.update!(exact_departure_time: "09:00", seats: 4, notes: "North gate")
+    RideScheduleRefreshJob.perform_now
+    assert_equal 9, @first.reload.departure_time.hour
+    assert @first.schedule_exception?
+    RideSchedules::ConfigureService.call(schedule: @schedule, actor: @driver,
+      attributes: { departure_clock: "09:00", notes: "North gate", seats: 4 })
+    assert_not @next_week.reload.schedule_exception?
+    RideSchedules::TransitionService.call(schedule: @schedule, actor: @driver, action: :pause)
+    RideSchedules::ConfigureService.call(schedule: @schedule, actor: @driver,
+      attributes: { weekday_ids: [ 3 ], end_date: Date.tomorrow })
+    assert @next_week.reload.canceled?
+    assert_not @first.reload.bookable?
+    travel_to date.in_time_zone.change(hour: 7)
+    assert_no_difference "RidePost.count" do
+      RideSchedules::TransitionService.call(schedule: @schedule, actor: @driver, action: :resume)
+    end
+    assert @first.reload.bookable?
+    assert_equal [ 4, "North gate", 9 ], [ @first.remaining_seats, @first.notes, @first.departure_time.hour ]
+    booking = Bookings::CreateService.call(ride_post: @first, passenger: @passenger)
+    RideSchedules::TransitionService.call(schedule: @schedule, actor: @driver, action: :cancel_future)
+    assert booking.reload.canceled?
+    assert @first.reload.canceled?
+  end
+
+  test "an older individual edit survives the next schedule save and inventory changes are not edits" do
+    @first.update_columns(notes: "Older exception")
+    booking = Bookings::CreateService.call(ride_post: @next_week, passenger: @passenger)
+    Bookings::AcceptService.call(booking, actor: @driver)
+    Bookings::CancelService.call(booking, actor: @passenger)
+    assert_not @next_week.reload.schedule_exception?
+    RideSchedules::ConfigureService.call(schedule: @schedule, actor: @driver, attributes: { notes: "New template" })
+    assert_equal "Older exception", @first.reload.notes
+    assert @first.schedule_exception?
+    assert_equal @next_week.seats, @next_week.reload.remaining_seats
+  end
+
   test "series changes skip departures after all accepted passengers withdraw" do
     booking = Bookings::CreateService.call(ride_post: @first, passenger: @passenger)
     Bookings::AcceptService.call(booking, actor: @driver)
