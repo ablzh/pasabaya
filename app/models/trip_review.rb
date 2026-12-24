@@ -27,6 +27,10 @@ class TripReview < ApplicationRecord
   validate :trip_must_have_departed
   validate :no_show_outcome_matches_role
 
+  def visible_notes
+    notes unless reporter.access_blocked? || reported_user.access_blocked?
+  end
+
   private
 
   def no_show_outcome_matches_role
@@ -43,11 +47,11 @@ class TripReview < ApplicationRecord
     self.reporter = User.lock.find_by(id: reporter_id) if reporter_id
     self.reported_user = User.lock.find_by(id: reported_user_id) if reported_user_id
     # Preserve the safety outcome without restoring free-form data about a deleted account.
-    self.notes = nil if reported_user&.deleted?
+    self.notes = nil if reported_user&.access_blocked?
   end
 
   def reporter_must_be_eligible
-    if reporter && (reporter.deleted? || reporter.banned_at.present?)
+    if reporter && (reporter.access_blocked? || reporter.banned_at.present?)
       errors.add(:reporter, :ineligible_reporter, message: "is not eligible to submit reviews")
     end
   end

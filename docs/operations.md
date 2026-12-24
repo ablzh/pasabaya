@@ -395,3 +395,12 @@ is an upper bound for cleanup when the departure is missing. Escalate unknown
 deadlines for manual resolution. Do not extend deadlines or roll back the
 column in production. If the fallback cannot enforce these rules and the
 first-acceptance lock, keep chat and trip edits offline.
+
+## Deletion recovery
+
+Deploy all web and worker processes together with the same journal. Use the
+[deletion recovery procedure](account-deletion-recovery.md#pending-requests-and-rollout)
+for pending requests, queue failures and restore. Keep protected operations
+offline if the journal is untrusted. Require a successful restore scrub and
+zero outstanding deletions before reopening traffic. Do not use a fallback
+that ignores pending requests.

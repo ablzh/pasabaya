@@ -26,8 +26,8 @@
             <div class="flex min-w-0 flex-1 items-center gap-3">
               <%= user_avatar(b.passenger, classes: "h-10 w-10 text-sm shrink-0") %>
               <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <p class="font-bold text-sm text-neutral-900 dark:text-white"><%= link_to "#{b.passenger.first_name} #{b.passenger.last_name}", user_path(b.passenger), id: dom_id(b, :passenger_profile), class: "underline hover:no-underline" %></p>
-                <% if b.pickup_notes.present? %>
+                <p class="font-bold text-sm text-neutral-900 dark:text-white"><%= link_to b.passenger.display_name, user_path(b.passenger), id: dom_id(b, :passenger_profile), class: "underline hover:no-underline" %></p>
+                <% if b.pickup_notes.present? && !b.passenger.access_blocked? %>
                   <p class="text-xs text-neutral-500 mt-0.5">"<%= b.pickup_notes %>"</p>
                 <% end %>
               </div>
@@ -53,8 +53,8 @@
             <div class="flex min-w-0 flex-1 items-center gap-3">
               <%= user_avatar(b.passenger, classes: "h-10 w-10 text-sm shrink-0") %>
               <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <p class="font-bold text-sm text-neutral-900 dark:text-white"><%= link_to "#{b.passenger.first_name} #{b.passenger.last_name}", user_path(b.passenger), id: dom_id(b, :passenger_profile), class: "underline hover:no-underline" %></p>
-                <% if b.pickup_notes.present? %>
+                <p class="font-bold text-sm text-neutral-900 dark:text-white"><%= link_to b.passenger.display_name, user_path(b.passenger), id: dom_id(b, :passenger_profile), class: "underline hover:no-underline" %></p>
+                <% if b.pickup_notes.present? && !b.passenger.access_blocked? %>
                   <p class="text-xs text-neutral-500 mt-0.5">"<%= b.pickup_notes %>"</p>
                 <% end %>
               </div>

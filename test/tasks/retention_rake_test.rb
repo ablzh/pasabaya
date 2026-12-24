@@ -99,7 +99,7 @@ class RetentionRakeTest < ActiveSupport::TestCase
     user = users(:one)
     Users::DeletionRegistry.record!(user, deleted_at: Time.current)
 
-    with_stubbed_method(Users::AnonymizeService, :call, false) do
+    with_stubbed_method(Users::AnonymizeService, :call, :pending) do
       assert_raises(Users::AnonymizeService::Error) { Rake::Task["db:restore:finish"].invoke }
     end
   end

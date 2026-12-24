@@ -10,6 +10,9 @@
 #     schedule: at 5am every day
 
 production:
+  retry_account_deletions:
+    command: "Users::AnonymizeService.replay!"
+    schedule: every minute
   maintain_credential_link_requests:
     command: "CredentialLinkRequest.maintain!"
     schedule: every minute

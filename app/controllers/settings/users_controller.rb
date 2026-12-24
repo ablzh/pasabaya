@@ -1,17 +1,23 @@
 class Settings::UsersController < Settings::BaseController
   def destroy
-    @user = Current.user
+    result = Users::AnonymizeService.call(Current.user) do |accept|
+      with_current_password(password_challenge: params[:password_challenge]) { accept.call }
+    end
 
-    if @user.authenticate(params[:password_challenge])
-      if Users::AnonymizeService.call(@user)
-        terminate_session
-        redirect_to root_path, notice: "Your account has been deleted.", status: :see_other
-      else
-        redirect_to settings_profile_path, alert: "Account could not be deleted at this time. Please contact privacy@pasabaya.app.", status: :see_other
-      end
+    if result == :rejected
+      @user.errors.add(:base, "Unable to record deletion. Please try again.") if @user.errors.empty?
+      return render "settings/profiles/show", status: :unprocessable_content
+    end
+
+    cookies.delete(:session_id)
+    Current.session = nil
+    case result
+    when :completed
+      redirect_to root_path, notice: "Your account has been deleted.", status: :see_other
+    when :pending
+      redirect_to root_path, notice: "Deletion requested. You’re signed out. We’ll finish deleting your account automatically.", status: :see_other
     else
-      @user.errors.add(:password_challenge, :invalid)
-      render "settings/profiles/show", status: :unprocessable_content
+      redirect_to root_path, alert: "We couldn’t confirm the request. You’re signed out. Contact privacy@pasabaya.app.", status: :see_other
     end
   end
 end

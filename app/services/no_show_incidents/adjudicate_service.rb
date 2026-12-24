@@ -61,13 +61,13 @@ module NoShowIncidents
         )
 
         user = User.lock.find(incident_record.user_id)
-        if !user.deleted? && status == "upheld"
+        if !user.access_blocked? && status == "upheld"
           strikes = user.recent_upheld_incidents_count
 
           if strikes >= 3 && !user.booking_frozen?
             user.update!(booking_freeze_until: 7.days.from_now)
           end
-        elsif !user.deleted? && status == "dismissed"
+        elsif !user.access_blocked? && status == "dismissed"
           if user.booking_frozen? && user.recent_upheld_incidents_count < 3
             user.update!(booking_freeze_until: nil)
           end
@@ -77,7 +77,7 @@ module NoShowIncidents
           previous_status: previous_status, status: status, reviewer: moderator,
           reason: incident_record.decision_reason, booking_freeze_until: user.booking_frozen? ? user.booking_freeze_until : nil
         )
-        unless user.deleted?
+        unless user.access_blocked?
           Notification.create!(
             delivery_key: "incident_resolved:decision:#{decision.id}", recipient: user,
             actor: moderator, notifiable: decision, event_name: "incident.resolved", delivery_status: :pending

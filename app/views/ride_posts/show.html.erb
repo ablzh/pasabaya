@@ -201,10 +201,10 @@
                       </span>
                       <h3 class="text-xl font-bold text-neutral-900 dark:text-white">
                         <%= link_to user_path(@ride_post.user), class: "hover:underline" do %>
-                          <%= @ride_post.user.first_name %> <%= @ride_post.user.last_name %>
+                          <%= @ride_post.user.display_name %>
                         <% end %>
                       </h3>
-                      <% if Current.user %>
+                      <% if @driver_communities %>
                         <p class="text-xs text-neutral-500 mt-0.5">
                           Member since <%= @ride_post.user.created_at.strftime("%B %Y") %>
                         </p>
@@ -212,7 +212,7 @@
                     </div>
                   </div>
 
-                  <% if Current.user %>
+                  <% if @driver_communities %>
                     <div class="mt-3 flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
                       <% @driver_communities.each do |comm| %>
                         <%= render Badge::Component.new(variant: :green, size: :sm, pill: true, classes: "gap-1") do %>
@@ -232,7 +232,7 @@
           <% end %>
 
           <%# Notes Section %>
-          <% if @ride_post.notes.present? %>
+          <% if @ride_post.notes.present? && !@ride_post.user.access_blocked? %>
             <div class="order-4 w-full bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-white/5 p-6 rounded-3xl shadow-xs">
               <h2 class="text-xs font-bold text-neutral-400 uppercase tracking-widest mb-3"><%= Current.user == @ride_post.user ? "Your Trip Notes" : "Driver's Notes" %></h2>
               <div class="prose prose-neutral dark:prose-invert max-w-none text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">

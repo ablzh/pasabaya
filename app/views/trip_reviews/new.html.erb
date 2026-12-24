@@ -19,7 +19,7 @@
       <!-- Participant selection -->
       <% if @possible_reviewees.count > 1 %>
         <%= render(Forms::Component.new(label: "Participant to Review", id: form.field_id(:reported_user_id), error: form_error(@trip_review, :reported_user_id))) do |field| %>
-          <%= form.collection_select :reported_user_id, @possible_reviewees, :id, ->(u) { "#{u.first_name} #{u.last_name}" }, {},
+          <%= form.collection_select :reported_user_id, @possible_reviewees, :id, :display_name, {},
               data: { trip_review_target: "participant", action: "change->trip-review#updateOutcomes" },
               class: "w-full rounded-xl border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-sm py-3 px-4", **field.input_attributes %>
         <% end %>
@@ -27,7 +27,7 @@
         <%= form.hidden_field :reported_user_id, value: @possible_reviewees.first.id, data: { trip_review_target: "participant" } %>
         <div class="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-200 dark:border-neutral-700">
           <p class="text-xs text-neutral-500">Reviewing participant:</p>
-          <p class="text-sm font-bold text-neutral-900 dark:text-white"><%= @possible_reviewees.first.first_name %> <%= @possible_reviewees.first.last_name %></p>
+          <p class="text-sm font-bold text-neutral-900 dark:text-white"><%= @possible_reviewees.first.display_name %></p>
         </div>
       <% end %>
 

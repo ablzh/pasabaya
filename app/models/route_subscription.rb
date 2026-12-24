@@ -74,7 +74,7 @@ class RouteSubscription < ApplicationRecord
   end
 
   def user_must_not_be_deleted
-    errors.add(:user, :deleted_account, message: "is not eligible to request route alerts") if user&.deleted?
+    errors.add(:user, :deleted_account, message: "is not eligible to request route alerts") if user&.access_blocked?
   end
 
   def locations_must_differ

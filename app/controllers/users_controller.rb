@@ -5,6 +5,7 @@ class UsersController < ApplicationController
 
   def show
     @user = User.find(params[:id])
+    return head :not_found if @user.access_blocked?
     load_activity
   end
 

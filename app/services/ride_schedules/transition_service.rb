@@ -7,6 +7,8 @@ module RideSchedules
         raise Error, "Only the driver can manage this schedule" unless schedule.user_id == actor.id
         raise Error, "An ended schedule cannot be resumed" if schedule.archived? && action != :cancel_future
 
+        raise Error, "This account cannot manage schedules" if action != :pause && actor.access_blocked?
+
         case action
         when :pause
           raise Error, "Publish the schedule before pausing it" if schedule.draft?

@@ -48,3 +48,36 @@ cleanup records until their files are removed. This also allows recovery when
 storage deletion fails after a blob row has already been removed. Cleanup enqueue
 failures do not undo account deletion; the hourly cleanup task and retention scrub
 retry pending purges.
+
+## Pending requests and rollout
+
+Deploy the web and worker versions together while traffic is stopped. Keep the
+same separate journal mounted on both. A development checkout also needs a
+journal. On a new installation only, run `bin/rails retention:initialize_registry`
+before the first sign-in. Never recreate a missing journal to bring a site up.
+
+After the password check, the current session and credential snapshot are checked
+under the account lock. Recording intent immediately blocks the account across
+processes. The first primary commit revokes sessions, pauses schedules, cancels
+outstanding participation and records anonymous notices. A second commit scrubs
+personal data. Completed participation survives. Physical avatar deletion retries
+separately. A pending confirmation means the request has been accepted and a
+worker retries every minute. If confirmation is uncertain, reconcile the journal
+before attempting another request.
+
+Each process checks file identity and length under a file lock and reads appended
+entries. If a journal is missing, malformed, replaced or truncated, stop traffic
+and workers, reconcile against the latest independent backup and restart all
+readers. Verify recovered records against deletion history before startup.
+A replacement made while the service is stopped cannot be detected from the
+primary database alone.
+
+With the queue unavailable, run `bin/rails retention:retry_deletions`. This
+executes outstanding cancellations and cleanup inline. Check the exit status
+and the completed and pending counts. After restoring delivery, run
+`bin/rails runner 'NotificationRecoveryJob.perform_now; RidePostDispatchRecoveryJob.perform_now'`
+to resubmit outstanding notices and refreshes. Monitor failed deliveries,
+dispatch failures, pending avatar blobs and deletion replay counts. Inspect IDs,
+counts and exception classes only. Keep traffic stopped if restore reconciliation
+fails. Never roll back to a reader that ignores the journal or reinstate
+canceled trips, credentials or erased data.

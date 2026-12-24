@@ -28,7 +28,7 @@ module Authentication
     def find_session_by_cookie
       if cookies.signed[:session_id]
         session = Session.find_by(id: cookies.signed[:session_id])
-        if session.nil? || session.user&.deleted?
+        if session.nil? || !session.user || session.user.access_blocked?
           session&.destroy
           cookies.delete(:session_id)
           return nil

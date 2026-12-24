@@ -335,10 +335,10 @@ class RidePost < ApplicationRecord
     return false unless authorized_viewer?(u, verified_community_ids: verified_community_ids)
 
     if user_id == u.id
-      u.banned_at.blank? && !u.deleted?
+      u.banned_at.blank? && !u.access_blocked?
     else
       accepted = previously_accepted_bookings.any? { |booking| booking.passenger_id == u.id }
-      accepted && u.banned_at.blank? && !u.deleted?
+      accepted && u.banned_at.blank? && !u.access_blocked?
     end
   end
 
@@ -429,7 +429,7 @@ class RidePost < ApplicationRecord
   end
 
   def driver_must_not_be_deleted
-    errors.add(:user, :deleted_account, message: "has been deleted") if user&.deleted?
+    errors.add(:user, :deleted_account, message: "has been deleted") if user&.access_blocked?
   end
 
   def departure_cutoff(time, date, choice)

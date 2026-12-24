@@ -24,7 +24,10 @@ class NoShowIncident < ApplicationRecord
   end
 
   def personal_details_removed?
-    user.deleted? || ride_post.user.deleted? || reviewer&.deleted? ||
+    pending = User.pending_deletion_ids
+    user.access_blocked? || ride_post.user.access_blocked? || reviewer&.access_blocked? ||
+      (pending.any? && (TripReview.exists?(ride_post_id: ride_post_id, reported_user_id: user_id, reporter_id: pending) ||
+        decisions.exists?(reviewer_id: pending))) ||
       TripReview.joins(:reporter).where(ride_post_id: ride_post_id, reported_user_id: user_id).where.not(users: { deleted_at: nil }).exists? ||
       decisions.joins(:reviewer).where.not(users: { deleted_at: nil }).exists?
   end

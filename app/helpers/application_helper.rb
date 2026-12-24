@@ -40,7 +40,7 @@ module ApplicationHelper
 
   # Renders a user's avatar or falls back to their initials.
   def user_avatar(user, classes: "w-10 h-10")
-    return if user.blank?
+    return if user.blank? || user.access_blocked?
 
     render Avatar::Component.new(
       alt: [ user.first_name, user.last_name ].compact.join(" "),

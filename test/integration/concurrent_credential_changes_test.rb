@@ -4,6 +4,28 @@ require "timeout"
 class ConcurrentCredentialChangesTest < ActionDispatch::IntegrationTest
   self.use_transactional_tests = false
 
+  test "a reset during the deletion challenge invalidates the request before recording intent" do
+    user = User.create!(email_address: "delete-race@example.test", password: "original", first_name: "A", last_name: "Member")
+    sign_in_as(user)
+    replacement = User.new(password: "replacement").password_digest.to_s
+    hash_secret = BCrypt::Engine.method(:hash_secret)
+    reset = ->(*args) {
+      assert_not User.connection_pool.with_connection(&:transaction_open?)
+      hash_secret.call(*args).tap do
+        user.update_columns(password_digest: replacement)
+        user.sessions.destroy_all
+      end
+    }
+    with_stubbed_method(BCrypt::Engine, :hash_secret, reset) do
+      delete settings_user_path, params: { password_challenge: "original" }
+    end
+    assert_response :unprocessable_content
+    assert_not user.reload.deleted?
+    assert_empty File.read(Users::DeletionRegistry.path)
+  ensure
+    user&.destroy!
+  end
+
   test "checking a challenge and hashing its replacement run outside the write transaction" do
     user = User.create!(email_address: "settings-lock@example.test", password: "original", first_name: "A", last_name: "Member")
     sign_in_as(user)

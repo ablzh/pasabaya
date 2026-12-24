@@ -14,10 +14,11 @@ class ChatMessage < ApplicationRecord
   after_create_commit :broadcast_to_ride_chat
   after_create_commit :notify_participants
 
+  scope :visible, -> { where.not(user_id: User.pending_deletion_ids) }
   scope :recent_first, -> { order(created_at: :asc) }
   scope :latest_for_rides, ->(ride_ids) {
-    where(ride_post_id: ride_ids)
-      .where("chat_messages.id = (SELECT latest.id FROM chat_messages latest WHERE latest.ride_post_id = chat_messages.ride_post_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)")
+    latest = visible.where("chat_messages.ride_post_id = rides.id").order(created_at: :desc, id: :desc).limit(1).select(:id)
+    where(id: RidePost.from("ride_posts rides").where(rides: { id: ride_ids }).select("(#{latest.to_sql})"))
   }
 
   def self.purge_expired!(*_args)
@@ -39,6 +40,8 @@ class ChatMessage < ApplicationRecord
   end
 
   def broadcast_to_ride_chat
+    return if user.access_blocked?
+
     broadcast_append_to [ ride_post, :chat ],
                         target: "chat_messages_list",
                         partial: "chat_messages/chat_message",
@@ -48,6 +51,8 @@ class ChatMessage < ApplicationRecord
   end
 
   def notify_participants
+    return if user.access_blocked?
+
     ride_post.participants.find_each do |recipient|
       next unless ride_post.user_authorized_for_chat?(recipient)
 
@@ -79,6 +84,7 @@ class ChatMessage < ApplicationRecord
         description: description,
         action_label: "View Chat",
         action_url: chat_url,
+        sender_id: user_id,
         ride_post_id: ride_post_id
       }
     )

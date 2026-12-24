@@ -28,6 +28,8 @@ class RideChatChannel < ApplicationCable::Channel
     end
 
     if active_session? && user && ride.reload.user_authorized_for_chat?(user)
+      return unless senders_available?(Nokogiri::HTML.fragment(data.to_s))
+
       transmit data
     else
       stop_stream_from stream_name
