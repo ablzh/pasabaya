@@ -14,8 +14,14 @@ namespace :retention do
     end
   end
 
+  desc "Classify pre-upgrade conversations using participation metadata only"
+  task review_chats: :environment do
+    RidePosts::ReviewChats.call
+  end
+
   desc "Scrub expired chat, memberships, and signup requests and re-apply account deletions after database snapshot restoration"
   task scrub: :environment do
+    RidePosts::ReviewChats.call
     count = ChatMessage.purge_expired!.count
     puts "Retention scrub complete. Purged #{count} chat messages from expired conversations."
 

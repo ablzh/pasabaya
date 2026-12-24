@@ -299,11 +299,22 @@ class RidePost < ApplicationRecord
   end
 
   def chat_writable?
-    chat_unlocked? && chat_messaging_closes_at.present? && Time.current < chat_messaging_closes_at
+    chat_readable? && chat_messaging_closes_at.present? && Time.current < chat_messaging_closes_at
   end
 
   def chat_readable?
-    chat_unlocked? && !chat_expired?
+    chat_access_open? && chat_unlocked?
+  end
+
+  def chat_access_open?
+    chat_review_required == false && chat_history_unavailable_at.present? &&
+      (!canceled? || canceled_at.present?) && !chat_expired?
+  end
+
+  def chat_purge_due?
+    return chat_expired? if chat_history_unavailable_at
+
+    canceled? && canceled_at.present? && Time.current >= canceled_at + 31.days
   end
 
   def chat_expired?
@@ -313,7 +324,7 @@ class RidePost < ApplicationRecord
   def user_authorized_for_chat?(u, verified_community_ids: nil)
     return false unless u
     return false if draft?
-    return false if chat_expired?
+    return false unless chat_access_open?
     return false if hub_only? && !(verified_community_ids ? verified_community_ids.include?(community_id) : u.verified_member_of?(community_id))
     return false unless authorized_viewer?(u, verified_community_ids: verified_community_ids)
 
@@ -446,7 +457,7 @@ class RidePost < ApplicationRecord
       throw :abort
     end
 
-    if chat_readable?
+    if has_attribute?(:chat_review_required) && (chat_review_required != false || chat_readable? || (!chat_purge_due? && (chat_messages.exists? || chat_read_states.exists?)))
       errors.add(:base, :retained_chat, message: "Cannot delete a ride while its conversation is retained.")
       throw :abort
     end

@@ -13,6 +13,25 @@ class CanceledTripChatCoordinationTest < ActiveSupport::TestCase
     @booking.update_columns(status: Booking.statuses[:accepted], accepted_at: 1.hour.ago)
   end
 
+  test "review denies all participation but cleanup waits for a known deadline" do
+    message = @ride.chat_messages.create!(user: @passenger, body: "Check in")
+    assert ChatReadState.mark_read!(user: @driver, ride_post: @ride, message_id: message.id)
+    RidePosts::CancelService.call(@ride, actor: @driver)
+    @ride.reload.update_columns(chat_review_required: true, departure_time: nil)
+    assert_not @ride.chat_readable?
+    assert_not @ride.chat_writable?
+    assert_not @ride.user_authorized_for_chat?(@passenger)
+    assert_not ChatReadState.mark_read!(user: @passenger, ride_post: @ride, message_id: message.id)
+    assert_not @ride.destroy
+    ChatRetentionJob.perform_now(@ride.id)
+    assert ChatMessage.exists?(message.id)
+    travel_to(@ride.canceled_at + 31.days + 1.second) do
+      ChatMessage.purge_expired!
+      assert_empty @ride.chat_messages.reload
+      assert_empty @ride.chat_read_states.reload
+    end
+  end
+
   test "canceling a trip with an open chat preserves access for driver and previously accepted passengers" do
     assert @ride.chat_unlocked?
 

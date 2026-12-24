@@ -11,18 +11,24 @@ class ChatReadState < ApplicationRecord
   def self.mark_read!(user:, ride_post:, message_id:)
     return false unless message_id.to_s.match?(/\A[1-9]\d*\z/)
 
-    message_id = message_id.to_i
-    return false if message_id <= 0 || !ride_post.chat_messages.exists?(id: message_id)
+    transaction do
+      ride = RidePost.lock.find_by(id: ride_post.id)
+      reader = User.lock.find_by(id: user.id)
+      next false unless ride&.user_authorized_for_chat?(reader)
+      next false unless ride.chat_messages.exists?(id: message_id)
 
-    insert_all([ { user_id: user.id, ride_post_id: ride_post.id, last_read_message_id: 0 } ], unique_by: [ :user_id, :ride_post_id ])
-    changed = where(user_id: user.id, ride_post_id: ride_post.id)
-              .where("last_read_message_id < ?", message_id)
-              .update_all(last_read_message_id: message_id, updated_at: Time.current)
-    if changed.positive?
-      broadcast_unread_count_for(user)
-      Turbo::StreamsChannel.broadcast_refresh_to([ user, :chats ])
+      insert_all([ { user_id: reader.id, ride_post_id: ride.id, last_read_message_id: 0 } ], unique_by: [ :user_id, :ride_post_id ])
+      changed = where(user_id: reader.id, ride_post_id: ride.id)
+                .where("last_read_message_id < ?", message_id.to_i)
+                .update_all(last_read_message_id: message_id, updated_at: Time.current)
+      if changed.positive?
+        ActiveRecord.after_all_transactions_commit do
+          broadcast_unread_count_for(reader)
+          Turbo::StreamsChannel.broadcast_refresh_to([ reader, :chats ])
+        end
+      end
+      changed.positive?
     end
-    changed.positive?
   end
 
   def self.broadcast_unread_count_for(user)
