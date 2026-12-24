@@ -62,11 +62,15 @@ class RideSchedule < ApplicationRecord
     active? && date.present? && date.between?(Date.current, Date.current + BOOKING_DAYS - 1) && driver_eligible?
   end
 
+  def includes_date?(date)
+    weekday_ids.include?(date.wday) && (end_date.nil? || date <= end_date)
+  end
+
   def generation_dates
     return [] unless active?
 
     (Date.current...(Date.current + BOOKING_DAYS)).select do |date|
-      weekday_ids.include?(date.wday) && (end_date.nil? || date <= end_date)
+      includes_date?(date)
     end
   end
 
@@ -78,12 +82,12 @@ class RideSchedule < ApplicationRecord
 
   def valid_schedule
     errors.add(:weekday_ids, "must contain valid days of the week") if @invalid_weekdays
+    errors.add(:community, "is required for a hub-only schedule") if hub_only? && community.nil?
     return if draft?
 
     errors.add(:weekday_ids, "must include at least one day") if weekdays_mask.to_i.zero?
     errors.add(:destination, "must differ from origin") if origin_id.present? && origin_id == destination_id
     errors.add(:departure_clock, "must be a valid time (HH:MM)") if exact_time? && !departure_clock.to_s.match?(/\A(?:[01]\d|2[0-3]):[0-5]\d\z/)
-    errors.add(:community, "is required for a hub-only schedule") if hub_only? && community.nil?
     if active?
       self.user = User.lock.find_by(id: user_id)
       errors.add(:user, "is not eligible to publish this schedule") unless driver_eligible?
@@ -92,7 +96,9 @@ class RideSchedule < ApplicationRecord
         errors.add(:community, "requires an active verified membership")
       end
       if end_date.present? && end_date < Date.current && (new_record? || will_save_change_to_end_date? || will_save_change_to_status?)
-        errors.add(:end_date, "cannot be in the past")
+        resuming_exception = status_was == "paused" && !will_save_change_to_end_date? &&
+          ride_posts.where(schedule_exception: true, status: [ :active, :fulfilled ]).before_booking_cutoff.exists?
+        errors.add(:end_date, "cannot be in the past") unless resuming_exception
       end
     end
   end

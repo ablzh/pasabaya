@@ -4,6 +4,25 @@ class RegularRidesTest < ApplicationSystemTestCase
   setup { travel_to Time.zone.local(2026, 10, 8, 10) }
   teardown { travel_back }
 
+  test "guests see a customized departure at its actual time" do
+    driver = users(:one)
+    origin = locations(:one)
+    destination = locations(:two)
+    schedule = driver.ride_schedules.build
+    RideSchedules::ConfigureService.call(schedule: schedule, actor: driver,
+      attributes: { origin: origin, destination: destination,
+        departure_choice: :exact_time, departure_clock: "08:00", seats: 3, weekday_ids: [ 1 ], status: :active })
+    ride = schedule.ride_posts.order(:departure_date).first
+    ride.update!(exact_departure_time: "09:00", notes: "North gate", seats: 4)
+    visit ride_schedule_path(schedule)
+    within("#ride_post_#{ride.id}") do
+      assert_text "Exception"
+      assert_text "09:00 AM"
+      assert_text "4 seats"
+    end
+    assert_equal "North gate", ride.reload.notes
+  end
+
   test "driver publishes a weekly schedule and a passenger books only one date" do
     notes = "Meet near the station; please allow room for luggage. " * 12
     sign_in(users(:one))

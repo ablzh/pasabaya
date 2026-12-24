@@ -163,6 +163,9 @@
                       <span class="font-semibold text-neutral-900 dark:text-white text-sm">
                         <%= ride.departure_display %>
                       </span>
+                      <% if ride.schedule_exception? %>
+                        <%= render Badge::Component.new(text: "Exception", variant: :neutral, size: :sm, pill: true) %>
+                      <% end %>
                       <% if ride.canceled? %>
                         <%= render Badge::Component.new(text: "Cancelled", variant: :red, size: :sm, pill: true) %>
                       <% elsif !ride.bookable? %>
