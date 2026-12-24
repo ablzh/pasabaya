@@ -11,9 +11,10 @@ module RideSchedules
 
         dates = schedule.generation_dates
         existing = schedule.ride_posts.includes(:bookings, :user, :origin, :destination).where("departure_date >= ?", Date.current).index_by(&:schedule_date)
+        protected_ids = schedule.ride_posts.with_journey_history.where(id: existing.values.map(&:id)).ids.to_set
         cancelled_ids = []
         existing.each_value do |ride|
-          next if ride.canceled? || ride.completed? || ride.booking_cutoff_at <= Time.current || ride.requests_closed_at.present? || ride.bookings.any? { |booking| booking.active? }
+          next if protected_ids.include?(ride.id) || ride.canceled? || ride.completed? || ride.booking_cutoff_at <= Time.current || ride.requests_closed_at.present? || ride.bookings.any? { |booking| booking.active? }
 
           if dates.include?(ride.schedule_date)
             # Each occurrence owns inventory; refreshing must never reset it.

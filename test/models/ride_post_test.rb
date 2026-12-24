@@ -1,6 +1,27 @@
 require "test_helper"
 
 class RidePostTest < ActiveSupport::TestCase
+  %i[departure_time departure_choice route audience].each do |field|
+    test "first acceptance fixes #{field} after withdrawal even without chat" do
+      ride = ride_posts(:one)
+      booking = bookings(:one)
+      Bookings::AcceptService.call(booking, actor: ride.user)
+      Bookings::CancelService.call(booking, actor: booking.passenger)
+      assert_equal ride.seats, ride.reload.remaining_seats
+      original_time = ride.departure_time
+      changes = {
+        departure_time: { departure_time: 4.days.from_now },
+        departure_choice: { departure_choice: :morning },
+        route: { origin_id: ride.destination_id, destination_id: ride.origin_id },
+        audience: { visibility: :hub_only, community: communities(:one) }
+      }
+      assert_not ride.update(changes.fetch(field))
+      assert ride.errors.of_kind?(:base, :historical_trip_locked)
+      assert ride.reload.update(notes: "Meet at the kiosk")
+      assert_equal original_time, ride.departure_time
+    end
+  end
+
   [
     [ "open", {}, true ],
     [ "closed", { requests_closed_at: Time.utc(2026, 10, 21, 2) }, false ],

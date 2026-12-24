@@ -253,6 +253,13 @@ class RidePost < ApplicationRecord
     authorized_viewer?(passenger)
   end
 
+  # A passenger can leave without erasing the identity of the journey.
+  scope :with_journey_history, -> {
+    where(id: Booking.where.not(accepted_at: nil).select(:ride_post_id))
+      .or(where(id: ChatMessage.select(:ride_post_id)))
+      .or(where(id: ChatReadState.select(:ride_post_id)))
+  }
+
   def previously_accepted_bookings
     if canceled?
       c_time = canceled_at || updated_at
@@ -600,9 +607,10 @@ class RidePost < ApplicationRecord
     has_accepted = current_bookings_include?(:accepted)
     has_pending = ride_schedule_id.present? && current_bookings_include?(:pending)
     has_historical = historical_reviewable_participation?
-    return unless has_accepted || has_pending || has_historical
-
-    changed_locked_fields = (changes.keys & locked_fields)
+    changed_locked_fields = changes.keys & locked_fields
+    journey_changed = (changed_locked_fields - [ "seats" ]).any?
+    return unless has_accepted || has_pending || has_historical ||
+      (journey_changed && !Array(validation_context).include?(:schedule_generation) && self.class.with_journey_history.exists?(id))
 
     if changed_locked_fields.any?
       if has_accepted

@@ -18,6 +18,20 @@ class RideSchedulesTest < ActiveSupport::TestCase
 
   teardown { travel_back }
 
+  test "series changes skip departures after all accepted passengers withdraw" do
+    booking = Bookings::CreateService.call(ride_post: @first, passenger: @passenger)
+    Bookings::AcceptService.call(booking, actor: @driver)
+    @first.chat_messages.create!(user: @passenger, body: "Gate")
+    Bookings::CancelService.call(booking, actor: @passenger)
+    RideSchedules::ConfigureService.call(schedule: @schedule, actor: @driver, attributes: { departure_clock: "09:00" })
+    assert_equal 8, @first.reload.departure_time.hour
+    assert_equal 9, @next_week.reload.departure_time.hour
+    RidePosts::CancelService.call(@first, actor: @driver)
+    deadline = @first.reload.chat_history_unavailable_at
+    assert_not @first.update(departure_time: nil)
+    assert_equal deadline, @first.reload.chat_history_unavailable_at
+  end
+
   test "discovery checks the schedule audience even when a requested departure retains public conditions" do
     pending = Bookings::CreateService.call(ride_post: @first, passenger: @passenger)
     membership = community_memberships(:one)
