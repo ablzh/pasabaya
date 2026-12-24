@@ -122,7 +122,7 @@
         <p class="text-xs text-neutral-500 mt-0.5">Rolling 14-day booking window. Select any date to view trip details or book a seat.</p>
       </div>
       <% if @departures.any? %>
-        <%= render Badge::Component.new(text: pluralize(@departures.count, "date"), variant: :neutral, size: :sm, pill: true) %>
+        <%= render Badge::Component.new(text: pluralize(@departures.size, "date"), variant: :neutral, size: :sm, pill: true) %>
       <% end %>
     </div>
 
@@ -186,8 +186,9 @@
 
                     <%# Passenger Avatars / Requests for Driver %>
                     <% if Current.user&.id == @ride_schedule.user_id && !ride.canceled? %>
-                      <% accepted_passengers = ride.bookings.select(&:accepted?).map(&:passenger) %>
-                      <% pending_count = ride.bookings.count(&:pending?) %>
+                      <% requests = @bookings_by_ride.fetch(ride.id, []) %>
+                      <% accepted_passengers = requests.select(&:accepted?).map(&:passenger) %>
+                      <% pending_count = requests.count(&:pending?) %>
                       <% if accepted_passengers.any? || pending_count.positive? %>
                         <div class="flex flex-wrap items-center gap-2 mt-2">
                           <% if accepted_passengers.any? %>
@@ -211,7 +212,7 @@
 
                     <%# Passenger Booking Badge %>
                     <% if Current.user && Current.user.id != @ride_schedule.user_id %>
-                      <% my_booking = ride.bookings.find { |b| b.passenger_id == Current.user.id && b.active? } %>
+                      <% my_booking = @bookings_by_ride[ride.id]&.first %>
                       <% if my_booking&.accepted? %>
                         <div class="mt-1.5">
                           <%= render Badge::Component.new(text: "You're booked", variant: :green, size: :sm, pill: true) %>
