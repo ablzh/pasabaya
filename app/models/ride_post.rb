@@ -20,6 +20,8 @@ class RidePost < ApplicationRecord
 
   before_destroy :check_destruction_allowed, prepend: true
 
+  attribute :chat_review, :integer
+  enum :chat_review, { cleared: 0, unclassified: 1, restricted: 2 }, prefix: true
   enum :status, { active: 0, fulfilled: 1, canceled: 2, completed: 3, draft: 4 }
   enum :visibility, { public_ride: 0, hub_only: 1 }, default: :public_ride
   enum :departure_choice, {
@@ -253,6 +255,13 @@ class RidePost < ApplicationRecord
     authorized_viewer?(passenger)
   end
 
+  # A passenger can leave without erasing the identity of the journey.
+  scope :with_journey_history, -> {
+    where(id: Booking.where.not(accepted_at: nil).select(:ride_post_id))
+      .or(where(id: ChatMessage.select(:ride_post_id)))
+      .or(where(id: ChatReadState.select(:ride_post_id)))
+  }
+
   def previously_accepted_bookings
     if canceled?
       c_time = canceled_at || updated_at
@@ -292,11 +301,22 @@ class RidePost < ApplicationRecord
   end
 
   def chat_writable?
-    chat_unlocked? && chat_messaging_closes_at.present? && Time.current < chat_messaging_closes_at
+    chat_readable? && chat_messaging_closes_at.present? && Time.current < chat_messaging_closes_at
   end
 
   def chat_readable?
-    chat_unlocked? && !chat_expired?
+    chat_access_open? && chat_unlocked?
+  end
+
+  def chat_access_open?
+    chat_review_cleared? && chat_history_unavailable_at.present? &&
+      (!canceled? || canceled_at.present?) && !chat_expired?
+  end
+
+  def chat_purge_due?
+    return chat_expired? if chat_history_unavailable_at
+
+    canceled? && canceled_at.present? && Time.current >= canceled_at + 31.days
   end
 
   def chat_expired?
@@ -306,7 +326,7 @@ class RidePost < ApplicationRecord
   def user_authorized_for_chat?(u, verified_community_ids: nil)
     return false unless u
     return false if draft?
-    return false if chat_expired?
+    return false unless chat_access_open?
     return false if hub_only? && !(verified_community_ids ? verified_community_ids.include?(community_id) : u.verified_member_of?(community_id))
     return false unless authorized_viewer?(u, verified_community_ids: verified_community_ids)
 
@@ -439,7 +459,7 @@ class RidePost < ApplicationRecord
       throw :abort
     end
 
-    if chat_readable?
+    if self.class.columns_hash.key?("chat_review") && (!chat_review_cleared? || chat_readable? || (!chat_purge_due? && (chat_messages.exists? || chat_read_states.exists?)))
       errors.add(:base, :retained_chat, message: "Cannot delete a ride while its conversation is retained.")
       throw :abort
     end
@@ -600,9 +620,10 @@ class RidePost < ApplicationRecord
     has_accepted = current_bookings_include?(:accepted)
     has_pending = ride_schedule_id.present? && current_bookings_include?(:pending)
     has_historical = historical_reviewable_participation?
-    return unless has_accepted || has_pending || has_historical
-
-    changed_locked_fields = (changes.keys & locked_fields)
+    changed_locked_fields = changes.keys & locked_fields
+    journey_changed = (changed_locked_fields - [ "seats" ]).any?
+    return unless has_accepted || has_pending || has_historical ||
+      (journey_changed && !Array(validation_context).include?(:schedule_generation) && self.class.with_journey_history.exists?(id))
 
     if changed_locked_fields.any?
       if has_accepted

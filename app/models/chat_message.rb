@@ -22,8 +22,8 @@ class ChatMessage < ApplicationRecord
 
   def self.purge_expired!(*_args)
     expired_ride_ids = []
-    RidePost.joins(:chat_messages).distinct.find_each do |ride|
-      expired_ride_ids << ride.id if ride.chat_expired?
+    RidePost.where(id: select(:ride_post_id)).or(RidePost.where(id: ChatReadState.select(:ride_post_id))).find_each do |ride|
+      expired_ride_ids << ride.id if ride.chat_purge_due?
     end
     return [] if expired_ride_ids.empty?
 

@@ -2,6 +2,20 @@ require "test_helper"
 require "open3"
 
 class RideSchedulesConcurrencyTest < ActiveSupport::TestCase
+  test "a stale edit cannot restore notes after account deletion" do
+    owner = users(:one)
+    origin = locations(:one)
+    destination = locations(:two)
+    schedule = owner.ride_schedules.create!(status: :paused, origin: origin, destination: destination,
+      seats: 3, weekdays_mask: 1, departure_choice: :morning)
+    RideSchedules::ConfigureService.call(schedule: schedule, actor: owner, attributes: { notes: "Before deletion" })
+    Users::AnonymizeService.call(User.find(owner.id))
+    assert_raises(RideSchedules::ConfigureService::Error) do
+      RideSchedules::ConfigureService.call(schedule: schedule, actor: owner, attributes: { notes: "Old address" })
+    end
+    assert_nil schedule.reload.notes
+  end
+
   test "concurrent refreshes and a pause racing acceptance preserve unique departures and seats" do
     Dir.mktmpdir("pasabaya-regular-race-") do |directory|
       script = File.join(directory, "race.rb")

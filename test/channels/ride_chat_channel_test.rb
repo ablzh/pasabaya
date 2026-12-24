@@ -10,6 +10,17 @@ class RideChatChannelTest < ActionCable::Channel::TestCase
     @booking = bookings(:one)
   end
 
+  test "a review stops an already connected stream" do
+    stub_connection current_user: @driver, current_session: @driver.sessions.create!
+    signed = Turbo::StreamsChannel.signed_stream_name([ @ride, :chat ])
+    subscribe signed_stream_name: signed
+    assert subscription.confirmed?
+    @ride.update_columns(chat_review: :restricted)
+    subscription.deliver_or_reject(@ride, signed, "private")
+    assert_empty transmissions
+    assert subscription.rejected?
+  end
+
   test "subscribes when user is driver and stream is verified" do
     stub_connection current_user: @driver, current_session: @driver.sessions.create!
     signed = Turbo::StreamsChannel.signed_stream_name([ @ride, :chat ])

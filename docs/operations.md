@@ -376,3 +376,22 @@ reported once. An unchanged result adds no new decision.
 The old waitlist no longer accepts subscriptions. Existing Subscriber records
 and anonymous signed unsubscribe links are retained for compatibility and account
 deletion cleanup; this is not an active newsletter signup feature.
+
+## Upgrading trip chat
+
+Stop traffic and old workers. Migrate first, then run `bin/rails retention:review_chats`
+before reopening. The migration marks only conversations with existing messages
+or read markers as unclassified. Both unclassified and restricted conversations
+deny access. Restore and startup scrubs repeat the inventory without reclassifying
+later withdrawals or clearing holds. Reports contain ride IDs, reasons and counts.
+
+Review the original trip, acceptance and withdrawal timestamps and cancellation
+records in a restricted console. Record the ID, evidence, reviewer and decision
+in the incident log. Leave uncertain cases restricted. Only after confirming
+the same journey and original unexpired deadline, set the reviewed ride's
+`chat_review` to `:cleared` under lock. Never read message bodies to infer
+a route. Retention continues during review. A known cancellation plus 31 days
+is an upper bound for cleanup when the departure is missing. Escalate unknown
+deadlines for manual resolution. Do not extend deadlines or roll back the
+column in production. If the fallback cannot enforce these rules and the
+first-acceptance lock, keep chat and trip edits offline.

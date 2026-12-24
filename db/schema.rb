@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_114658) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_045724) do
   create_table "account_deletion_tombstones", force: :cascade do |t|
     t.string "anonymized_email", null: false
     t.bigint "avatar_blob_id"
@@ -240,6 +240,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_114658) do
     t.datetime "updated_at", null: false
     t.integer "user_id", null: false
     t.integer "visibility", default: 0, null: false
+    t.integer "chat_review", default: 0, null: false
     t.index ["community_id"], name: "index_ride_posts_on_community_id"
     t.index ["departure_date", "departure_choice"], name: "index_ride_posts_on_departure_date_and_departure_choice"
     t.index ["destination_id"], name: "index_ride_posts_on_destination_id"
