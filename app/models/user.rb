@@ -314,7 +314,7 @@ class User < ApplicationRecord
 
   def cancel_active_commitments
     ride_schedules.active.find_each { |schedule| RideSchedules::TransitionService.call(schedule: schedule, actor: self, action: :pause) }
-    bookings.active.find_each do |b|
+    bookings.cancelable.find_each do |b|
       Bookings::CancelService.call(b, actor: self)
     end
 
@@ -337,8 +337,7 @@ class User < ApplicationRecord
     end
 
     # Cancel passenger bookings on ladies-only rides
-    bookings.joins(:ride_post)
-            .where(status: [ :pending, :accepted ])
+    bookings.cancelable
             .where(ride_posts: { ladies_only: true })
             .merge(RidePost.upcoming)
             .find_each do |booking|

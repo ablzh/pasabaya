@@ -48,7 +48,7 @@ module Users
         RideSchedules::TransitionService.call(schedule: schedule, actor: user, action: :pause)
       end
       # Cancel pending and accepted passenger bookings
-      user.bookings.active.find_each do |b|
+      user.bookings.cancelable.find_each do |b|
         Bookings::CancelService.call(b, actor: user)
       end
 

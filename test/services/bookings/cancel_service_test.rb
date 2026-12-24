@@ -10,6 +10,18 @@ module Bookings
       @booking = bookings(:one)
     end
 
+    test "completed seats cannot be canceled by either party" do
+      AcceptService.call(@booking, actor: @driver)
+      @ride.reload.update_columns(status: :completed, departure_time: 2.days.ago)
+      assert_no_difference "Notification.count" do
+        assert_raises(CancelService::InvalidStateError) { CancelService.call(@booking, actor: @passenger) }
+        assert_raises(CancelService::InvalidStateError) { CancelService.call(@booking, actor: @driver) }
+      end
+      assert @booking.reload.accepted?
+      assert_equal 2, @ride.reload.remaining_seats
+      assert @ride.reviewable_by?(@passenger)
+    end
+
     test "canceling a pending booking does not alter remaining seats" do
       initial_seats = @ride.remaining_seats
 

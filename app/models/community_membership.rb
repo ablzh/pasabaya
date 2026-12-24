@@ -74,8 +74,8 @@ class CommunityMembership < ApplicationRecord
       end
 
       # 1. Cancel upcoming passenger bookings in this community
-      affected_bookings = Booking.joins(:ride_post)
-                                 .where(passenger_id: user_id, status: [ :pending, :accepted ])
+      affected_bookings = Booking.cancelable
+                                 .where(passenger_id: user_id)
                                  .where(ride_posts: { visibility: :hub_only, community_id: community_id })
                                  .merge(RidePost.upcoming)
 

@@ -2,7 +2,9 @@
   <%= render(Card::Component.new(rounded: :"3xl", padding: :lg, shadow: :lg, classes: "text-neutral-900 dark:text-white")) do %>
     <div class="passenger-booking-content w-full flex flex-col items-center text-center">
       <% if Current.user.present? %>
-        <% if existing_booking&.pending? %>
+        <% if ride_post.completed? %>
+          <p><%= ride_availability_text(ride_post) %></p>
+        <% elsif existing_booking&.pending? %>
           <%= render Alert::Component.new(title: "Seat Requested", description: safe_join(["Waiting for ", ride_post.user.first_name, " to accept your request."]), variant: :warning, classes: "my-2 max-w-md w-full") %>
           <div class="mt-4 flex flex-col items-center gap-2">
             <p class="text-xs text-neutral-500 dark:text-neutral-400">Need to change your plans?</p>

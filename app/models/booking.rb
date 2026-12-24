@@ -25,6 +25,7 @@ class Booking < ApplicationRecord
   before_destroy :check_destruction_allowed, prepend: true
 
   scope :active, -> { where(status: [ :pending, :accepted ]) }
+  scope :cancelable, -> { active.joins(:ride_post).where.not(ride_posts: { status: :completed }) }
   scope :pending, -> { where(status: :pending) }
   scope :accepted, -> { where(status: :accepted) }
   scope :declined, -> { where(status: :declined) }
