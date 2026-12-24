@@ -21,12 +21,12 @@ class RetentionRakeTest < ActiveSupport::TestCase
     ride = ride_posts(:one)
     Bookings::AcceptService.call(bookings(:one), actor: ride.user)
     ride.chat_messages.create!(user: ride.user, body: "Meeting")
-    ride.update_columns(chat_review_required: nil)
+    ride.update_columns(chat_review: :unclassified)
     Rake::Task["retention:review_chats"].execute
     assert ride.reload.chat_readable?
-    ride.update_columns(chat_review_required: nil, departure_time: nil)
+    ride.update_columns(chat_review: :unclassified, departure_time: nil)
     Rake::Task["retention:review_chats"].execute
-    assert ride.reload.chat_review_required?
+    assert ride.reload.chat_review_restricted?
     assert_not ride.chat_readable?
     assert_no_difference("ChatMessage.count") { ChatMessage.purge_expired! }
   end
@@ -37,13 +37,13 @@ class RetentionRakeTest < ActiveSupport::TestCase
     Bookings::AcceptService.call(booking, actor: ride.user)
     ride.chat_messages.create!(user: ride.user, body: "Sensitive message")
     Bookings::CancelService.call(booking, actor: booking.passenger)
-    ride.update_columns(chat_review_required: nil)
+    ride.update_columns(chat_review: :unclassified)
     output, = capture_io { Rake::Task["db:restore:finish"].invoke }
     assert_includes output, "ride_post_id=#{ride.id} reason=participation_gap"
     assert_not_includes output, "Sensitive message"
-    assert ride.reload.chat_review_required?
+    assert ride.reload.chat_review_restricted?
     assert_not ride.user_authorized_for_chat?(ride.user)
-    ride.update_columns(chat_review_required: false)
+    ride.update_columns(chat_review: :cleared)
     Rake::Task["retention:review_chats"].execute
     assert ride.reload.user_authorized_for_chat?(ride.user)
   end

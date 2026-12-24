@@ -15,7 +15,7 @@ class RideChatChannelTest < ActionCable::Channel::TestCase
     signed = Turbo::StreamsChannel.signed_stream_name([ @ride, :chat ])
     subscribe signed_stream_name: signed
     assert subscription.confirmed?
-    @ride.update_columns(chat_review_required: true)
+    @ride.update_columns(chat_review: :restricted)
     subscription.deliver_or_reject(@ride, signed, "private")
     assert_empty transmissions
     assert subscription.rejected?

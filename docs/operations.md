@@ -389,7 +389,7 @@ Review the original trip, acceptance and withdrawal timestamps and cancellation
 records in a restricted console. Record the ID, evidence, reviewer and decision
 in the incident log. Leave uncertain cases restricted. Only after confirming
 the same journey and original unexpired deadline, set the reviewed ride's
-`chat_review_required` to false under lock. Never read message bodies to infer
+`chat_review` to `:cleared` under lock. Never read message bodies to infer
 a route. Retention continues during review. A known cancellation plus 31 days
 is an upper bound for cleanup when the departure is missing. Escalate unknown
 deadlines for manual resolution. Do not extend deadlines or roll back the

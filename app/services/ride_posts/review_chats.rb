@@ -4,7 +4,7 @@ module RidePosts
   class ReviewChats
     def self.call(output: $stdout)
       checked = restricted = 0
-      RidePost.where(chat_review_required: [ nil, true ]).find_in_batches do |rides|
+      RidePost.where(chat_review: [ :unclassified, :restricted ]).find_in_batches do |rides|
         ids = rides.map(&:id)
         first_messages = ChatMessage.where(ride_post_id: ids).group(:ride_post_id).minimum(:created_at)
         history = Booking.where(ride_post_id: ids).order(:accepted_at)
@@ -14,10 +14,10 @@ module RidePosts
           reason = restriction(ride, first_messages[ride.id], history.fetch(ride.id, []))
           # Only classify records marked by the migration. A later pass cannot
           # clear a hold or reverse a human decision.
-          if ride.chat_review_required.nil?
-            RidePost.where(id: ride.id, chat_review_required: nil).update_all(chat_review_required: reason.present?)
+          if ride.chat_review_unclassified?
+            RidePost.where(id: ride.id, chat_review: :unclassified).update_all(chat_review: reason ? :restricted : :cleared)
           end
-          next unless reason || ride.chat_review_required?
+          next unless reason || ride.chat_review_restricted?
 
           restricted += 1
           output.puts "ride_post_id=#{ride.id} reason=#{reason || :manual_review}"

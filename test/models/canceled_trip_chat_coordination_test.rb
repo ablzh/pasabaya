@@ -17,7 +17,7 @@ class CanceledTripChatCoordinationTest < ActiveSupport::TestCase
     message = @ride.chat_messages.create!(user: @passenger, body: "Check in")
     assert ChatReadState.mark_read!(user: @driver, ride_post: @ride, message_id: message.id)
     RidePosts::CancelService.call(@ride, actor: @driver)
-    @ride.reload.update_columns(chat_review_required: true, departure_time: nil)
+    @ride.reload.update_columns(chat_review: :restricted, departure_time: nil)
     assert_not @ride.chat_readable?
     assert_not @ride.chat_writable?
     assert_not @ride.user_authorized_for_chat?(@passenger)
