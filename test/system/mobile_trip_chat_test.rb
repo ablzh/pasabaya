@@ -8,6 +8,20 @@ class MobileTripChatTest < ApplicationSystemTestCase
     sign_in(users(:two))
   end
 
+  test "a passenger can load the earliest retained message without losing a draft" do
+    @ride.chat_messages.insert_all!(101.times.map do |i|
+      { user_id: @ride.user_id, body: "History item #{i}", created_at: 2.hours.ago }
+    end)
+    visit ride_post_path(@ride, tab: "chat")
+    assert_selector ".chat-message", count: 100
+    fill_in "Coordination message", with: "My reply"
+    click_button "Load earlier messages"
+    assert_selector ".chat-message", count: 101
+    assert_selector ".chat-message", text: "History item 0", count: 1
+    assert_field "Coordination message", with: "My reply"
+    assert_no_button "Load earlier messages"
+  end
+
   test "mobile discussion fills viewport and restores trip and desktop navigation" do
     previous_forgery_protection = ApplicationController.allow_forgery_protection
     ApplicationController.allow_forgery_protection = true

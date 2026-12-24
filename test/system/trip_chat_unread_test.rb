@@ -12,6 +12,22 @@ class TripChatUnreadTest < ApplicationSystemTestCase
     bookings(:one).update_columns(status: Booking.statuses[:accepted], accepted_at: 1.day.ago)
   end
 
+  test "the open chat fills a dropped update before marking a duplicate live message read" do
+    sign_in(@passenger)
+    visit ride_post_path(@ride, tab: "chat")
+    assert_selector "#chat_messages_list"
+    fill_in "Coordination message", with: "Do not discard"
+    @ride.chat_messages.insert_all!([ { user_id: @driver.id, body: "Gate 3" } ])
+    second = @ride.chat_messages.create!(user: @driver, body: "Blue car")
+    second.send(:broadcast_to_ride_chat)
+    assert_selector ".chat-message", text: "Gate 3", count: 1, wait: 10
+    assert_selector ".chat-message", text: "Blue car", count: 1
+    assert_equal [ "Gate 3", "Blue car" ], all(".chat-message-body").map(&:text)
+    assert_field "Coordination message", with: "Do not discard"
+    assert_no_selector "[data-chat-unread-count] span"
+    assert_equal second.id, @passenger.chat_read_states.find_by!(ride_post: @ride).last_read_message_id
+  end
+
   test "unread badge updates in real time and clears when conversation is viewed in foreground at latest message" do
     using_session(:driver) do
       sign_in(@driver)
