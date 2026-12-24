@@ -5,8 +5,6 @@ module Bookings
     class Error < StandardError; end
     class InvalidStateError < Error; end
 
-    MAX_RETRIES = 3
-
     def self.call(...)
       new(...).call
     end
@@ -16,24 +14,6 @@ module Bookings
     end
 
     def call
-      retries = 0
-      begin
-        execute_transaction
-      rescue ActiveRecord::Deadlocked, ActiveRecord::StatementInvalid => e
-        if (retries += 1) <= MAX_RETRIES && e.message.include?("busy")
-          sleep(0.05 * retries)
-          retry
-        else
-          raise
-        end
-      end
-    end
-
-    private
-
-    attr_reader :target
-
-    def execute_transaction
       if target.is_a?(Booking)
         expire_single_booking(target.id)
       elsif target.is_a?(RidePost)
@@ -43,8 +23,12 @@ module Bookings
       end
     end
 
+    private
+
+    attr_reader :target
+
     def expire_schedule_bookings(schedule_id)
-      ActiveRecord::Base.transaction do
+      SqliteWrite.transaction do
         schedule = RideSchedule.lock.find(schedule_id)
         return unless schedule.paused?
 
@@ -65,7 +49,7 @@ module Bookings
     end
 
     def expire_single_booking(booking_id)
-      ActiveRecord::Base.transaction do
+      SqliteWrite.transaction do
         b = Booking.lock.find_by(id: booking_id)
         return unless b && b.pending?
 

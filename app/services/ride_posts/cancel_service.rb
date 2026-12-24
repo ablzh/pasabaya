@@ -6,14 +6,12 @@ module RidePosts
     class UnauthorizedError < Error; end
     class InvalidStateError < Error; end
 
-    MAX_RETRIES = 3
-
     def self.call(...)
       new(...).call
     end
 
     def self.call_many(rides, actor:)
-      ActiveRecord::Base.transaction do
+      SqliteWrite.transaction do
         locked = RidePost.where(id: rides.select(:id)).lock.includes(:user, :origin, :destination, :community, bookings: :passenger).to_a
         active = locked.flat_map { |ride| ride.bookings.select(&:active?).map { |booking| [ ride, booking ] } }
         keys = active.map { |ride, booking| "ride_canceled:#{ride.id}:booking:#{booking.id}" }
@@ -32,26 +30,12 @@ module RidePosts
     end
 
     def call
-      retries = 0
-      begin
-        execute_transaction
-      rescue ActiveRecord::Deadlocked, ActiveRecord::StatementInvalid => e
-        if (retries += 1) <= MAX_RETRIES && e.message.include?("busy")
-          sleep(0.05 * retries)
-          retry
-        else
-          raise
-        end
-      end
+      self.class.call_many(RidePost.where(id: ride_post.id), actor: actor).first || raise(ActiveRecord::RecordNotFound)
     end
 
     private
 
     attr_reader :ride_post, :actor
-
-    def execute_transaction
-      self.class.call_many(RidePost.where(id: ride_post.id), actor: actor).first || raise(ActiveRecord::RecordNotFound)
-    end
 
     def self.cancel_locked_ride(ride, actor, existing_keys)
       unless ride.user_id == actor.id

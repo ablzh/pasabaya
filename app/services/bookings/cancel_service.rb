@@ -6,8 +6,6 @@ module Bookings
     class UnauthorizedError < Error; end
     class InvalidStateError < Error; end
 
-    MAX_RETRIES = 3
-
     def self.call(...)
       new(...).call
     end
@@ -18,25 +16,7 @@ module Bookings
     end
 
     def call
-      retries = 0
-      begin
-        execute_transaction
-      rescue ActiveRecord::Deadlocked, ActiveRecord::StatementInvalid => e
-        if (retries += 1) <= MAX_RETRIES && e.message.include?("busy")
-          sleep(0.05 * retries)
-          retry
-        else
-          raise
-        end
-      end
-    end
-
-    private
-
-    attr_reader :booking, :actor
-
-    def execute_transaction
-      ActiveRecord::Base.transaction do
+      SqliteWrite.transaction do
         b = Booking.lock.find(booking.id)
         ride = RidePost.lock.find(b.ride_post_id)
 
@@ -84,5 +64,9 @@ module Bookings
         b
       end
     end
+
+    private
+
+    attr_reader :booking, :actor
   end
 end

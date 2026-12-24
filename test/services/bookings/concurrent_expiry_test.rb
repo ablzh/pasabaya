@@ -16,12 +16,35 @@ module Bookings
           passenger = User.create!(email_address: "passenger@example.com", password: "password", first_name: "Passenger", last_name: "Two")
           origin = Location.create!(name: "Origin", slug: "origin", location_type: :city)
           destination = Location.create!(name: "Destination", slug: "destination", location_type: :city)
+          db = ActiveRecord::Base.connection_db_config
+          ActiveRecord::Base.establish_connection(db.configuration_hash.merge(timeout: 200))
+          blocker = SQLite3::Database.new(db.database)
           [:exact_time, :morning].each do |choice|
             departure = 1.hour.from_now
             ride = RidePost.create!(user: driver, origin: origin, destination: destination, seats: 3, status: :active,
               departure_date: departure.to_date, departure_choice: choice, departure_time: (departure if choice == :exact_time))
             booking = Booking.create!(ride_post: ride, passenger: passenger)
             travel_to ride.booking_cutoff_at + 1.second do
+              if choice == :exact_time
+                blocker.execute("BEGIN IMMEDIATE")
+                attempts = 0
+                observer = ->(*args) { attempts += 1 if args.last[:sql].match?(/BEGIN immediate/i) }
+                started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+                begin
+                  ActiveSupport::Notifications.subscribed(observer, "sql.active_record") do
+                    Bookings::ExpireService.call(booking)
+                  end
+                  raise "An exhausted lock must surface"
+                rescue ActiveRecord::StatementInvalid => error
+                  raise unless error.cause.is_a?(SQLite3::BusyException)
+                ensure
+                  blocker.rollback
+                  blocker.close
+                end
+                raise "Wrong attempt count" unless attempts == 2
+                raise "Unbounded wait" if Process.clock_gettime(Process::CLOCK_MONOTONIC) - started > 1
+                raise "Failed write left changes" unless booking.reload.pending? && booking.notifications.empty?
+              end
               ready = Queue.new
               start = Queue.new
               actions = [:accept, :expire, :expire]
