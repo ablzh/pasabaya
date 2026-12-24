@@ -29,7 +29,10 @@ class NotificationsChannel < ApplicationCable::Channel
   private
 
   def chat_previews_available?(data)
-    ids = Nokogiri::HTML.fragment(data.to_s).css("[data-ride-id]").filter_map { |node| node["data-ride-id"].presence }
+    fragment = Nokogiri::HTML.fragment(data.to_s)
+    return false unless senders_available?(fragment)
+
+    ids = fragment.css("[data-ride-id]").filter_map { |node| node["data-ride-id"].presence }
     return true if ids.empty?
 
     rides = RidePost.where(id: ids)

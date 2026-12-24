@@ -1,6 +1,22 @@
 require "test_helper"
 
 class RidePostsControllerTest < ActionDispatch::IntegrationTest
+  test "before cleanup a pending driver has no visible identity, chat or notes" do
+    ride = ride_posts(:two)
+    driver = ride.user
+    Booking.create!(ride_post: ride, passenger: users(:one), status: :accepted)
+    ride.chat_messages.create!(user: driver, body: "My old address")
+    Users::DeletionRegistry.record!(driver, deleted_at: Time.current)
+    get ride_post_url(ride)
+    assert_response :success
+    assert_not_includes response.body, driver.first_name
+    assert_not_includes response.body, ride.notes
+    assert_not_includes response.body, "My old address"
+    assert_not ride.bookable?
+    get user_url(driver)
+    assert_response :not_found
+  end
+
   test "public driver card limits membership details to signed in viewers" do
     ride = ride_posts(:two)
     sign_out

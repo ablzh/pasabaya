@@ -16,7 +16,7 @@ module Bookings
           delivery_status: :pending
         )
 
-        BookingCutoffJob.set(wait_until: ride.booking_cutoff_at).perform_later(ride.id)
+        ActiveRecord.after_all_transactions_commit { ride.schedule_booking_cutoff }
         booking
       end
     end

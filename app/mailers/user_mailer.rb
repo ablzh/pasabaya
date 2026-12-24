@@ -36,7 +36,7 @@ class UserMailer < ApplicationMailer
 
   def community_survey
     @user = params[:user_id] ? User.find_by(id: params[:user_id]) : params[:user]
-    return if @user.nil? || @user.deleted? || @user.banned_at.present?
+    return if @user.nil? || @user.access_blocked? || @user.banned_at.present?
 
     @survey_url = params[:survey_url] || COMMUNITY_SURVEY_URL
     @facebook_url = FACEBOOK_PAGE_URL

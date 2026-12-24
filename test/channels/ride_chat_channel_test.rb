@@ -10,6 +10,19 @@ class RideChatChannelTest < ActionCable::Channel::TestCase
     @booking = bookings(:one)
   end
 
+  test "the deletion journal blocks open sessions without waiting for a disconnect" do
+    session = @driver.sessions.create!
+    stub_connection current_user: @driver, current_session: session
+    signed = Turbo::StreamsChannel.signed_stream_name([ @ride, :chat ])
+    subscribe signed_stream_name: signed
+    assert subscription.confirmed?
+    Users::DeletionRegistry.record!(@driver, deleted_at: Time.current)
+    assert Session.exists?(session.id)
+    subscription.deliver_or_reject(@ride, signed, "private")
+    assert_empty transmissions
+    assert subscription.rejected?
+  end
+
   test "a review stops an already connected stream" do
     stub_connection current_user: @driver, current_session: @driver.sessions.create!
     signed = Turbo::StreamsChannel.signed_stream_name([ @ride, :chat ])

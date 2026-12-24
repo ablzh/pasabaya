@@ -20,7 +20,7 @@ module Bookings
         b = Booking.lock.find(booking.id)
         ride = RidePost.lock.find(b.ride_post_id)
 
-        unless ride.user_id == actor.id
+        unless ride.user_id == actor.id && !actor.access_blocked?
           raise UnauthorizedError, "Only the driver can decline booking requests"
         end
 

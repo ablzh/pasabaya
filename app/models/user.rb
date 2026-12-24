@@ -31,7 +31,7 @@ class User < ApplicationRecord
 
   def unread_chat_ride_ids(rides: nil)
     candidate_ids = rides ? rides.map(&:id) : chat_ride_candidates.select(:id)
-    unread_messages = ChatMessage.where(ride_post_id: candidate_ids).where.not(user_id: id)
+    unread_messages = ChatMessage.visible.where(ride_post_id: candidate_ids).where.not(user_id: id)
                                  .where("chat_messages.id > COALESCE((SELECT last_read_message_id FROM chat_read_states WHERE chat_read_states.ride_post_id = chat_messages.ride_post_id AND chat_read_states.user_id = ?), 0)", id)
     if rides
       unread_messages.distinct.pluck(:ride_post_id)
@@ -121,8 +121,35 @@ class User < ApplicationRecord
     deleted_at.present?
   end
 
+  def access_blocked?
+    deleted? || (persisted? && Users::DeletionRegistry.current.recorded?(self))
+  rescue IOError, SystemCallError, JSON::ParserError, KeyError, ArgumentError, TypeError => error
+    Rails.logger.error("Deletion journal unavailable error=#{error.class.name}")
+    true
+  end
+
+  # Exclude only the account incarnation named in the journal. Deleted rows
+  # already have a durable database marker.
+  def self.pending_deletion_ids
+    entries = Users::DeletionRegistry.current.entries
+    return [] if entries.empty?
+
+    keys = entries.map { |id, created, _| [ id, created ] }.to_set
+    User.where(id: keys.map(&:first), deleted_at: nil).pluck(:id, :created_at).filter_map do |id, created|
+      id if keys.include?([ id, created.iso8601(6) ])
+    end
+  end
+
+  def display_name
+    access_blocked? ? "Deleted User" : [ first_name, last_name ].compact.join(" ")
+  end
+
+  def display_first_name
+    access_blocked? ? "Deleted" : first_name
+  end
+
   def active_admin?
-    admin? && !deleted? && banned_at.blank?
+    admin? && !access_blocked? && banned_at.blank?
   end
 
   def initials
@@ -144,15 +171,15 @@ class User < ApplicationRecord
   end
 
   def eligible_for_booking?
-    banned_at.blank? && !booking_frozen? && !deleted?
+    banned_at.blank? && !booking_frozen? && !access_blocked?
   end
 
   def eligible_for_offering?
-    banned_at.blank? && !booking_frozen? && !deleted?
+    banned_at.blank? && !booking_frozen? && !access_blocked?
   end
 
   scope :eligible_for_offering, -> {
-    where(banned_at: nil, deleted_at: nil)
+    where(banned_at: nil, deleted_at: nil).where.not(id: User.pending_deletion_ids)
       .where("users.booking_freeze_until IS NULL OR users.booking_freeze_until <= ?", Time.current)
   }
 
@@ -214,7 +241,7 @@ class User < ApplicationRecord
 
   # 4. Confirmation method
   def confirm_email
-    return false if deleted? || unconfirmed_email.blank?
+    return false if access_blocked? || unconfirmed_email.blank?
 
     update(email_address: unconfirmed_email, unconfirmed_email: nil)
   end
@@ -238,7 +265,7 @@ class User < ApplicationRecord
   end
 
   def reject_updates_after_deletion
-    if User.lock.find(id).deleted?
+    if User.lock.find(id).access_blocked?
       errors.add(:base, :deleted_account, message: "This account has been deleted.")
       throw :abort
     end
@@ -314,7 +341,7 @@ class User < ApplicationRecord
 
   def cancel_active_commitments
     ride_schedules.active.find_each { |schedule| RideSchedules::TransitionService.call(schedule: schedule, actor: self, action: :pause) }
-    bookings.active.find_each do |b|
+    bookings.cancelable.find_each do |b|
       Bookings::CancelService.call(b, actor: self)
     end
 
@@ -337,8 +364,7 @@ class User < ApplicationRecord
     end
 
     # Cancel passenger bookings on ladies-only rides
-    bookings.joins(:ride_post)
-            .where(status: [ :pending, :accepted ])
+    bookings.cancelable
             .where(ride_posts: { ladies_only: true })
             .merge(RidePost.upcoming)
             .find_each do |booking|

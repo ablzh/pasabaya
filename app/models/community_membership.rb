@@ -4,8 +4,8 @@ class CommunityMembership < ApplicationRecord
 
   normalizes :institutional_email, with: ->(e) { e.to_s.strip.downcase }
 
-  before_validation :refresh_user, on: :create
-  validate :user_must_not_be_deleted, on: :create
+  before_validation :refresh_user, if: -> { new_record? || will_save_change_to_institutional_email? || will_save_change_to_verified_at? }
+  validate :user_must_not_be_deleted, if: -> { new_record? || will_save_change_to_institutional_email? || will_save_change_to_verified_at? }
 
   validates :user_id, uniqueness: { scope: :community_id, message: "is already a member of this community" }
   validates :institutional_email, presence: true, format: { with: URI::MailTo::EMAIL_REGEXP },
@@ -46,7 +46,7 @@ class CommunityMembership < ApplicationRecord
   def verify!
     requested = [ user_id, community_id, institutional_email, updated_at ]
     with_lock do
-      if requested != [ user_id, community_id, institutional_email, updated_at ] || user.deleted?
+      if requested != [ user_id, community_id, institutional_email, updated_at ] || user.access_blocked?
         errors.add(:base, :stale, message: "Request a new verification link")
         raise ActiveRecord::RecordInvalid.new(self)
       end
@@ -74,8 +74,8 @@ class CommunityMembership < ApplicationRecord
       end
 
       # 1. Cancel upcoming passenger bookings in this community
-      affected_bookings = Booking.joins(:ride_post)
-                                 .where(passenger_id: user_id, status: [ :pending, :accepted ])
+      affected_bookings = Booking.cancelable
+                                 .where(passenger_id: user_id)
                                  .where(ride_posts: { visibility: :hub_only, community_id: community_id })
                                  .merge(RidePost.upcoming)
 
@@ -96,7 +96,7 @@ class CommunityMembership < ApplicationRecord
   end
 
   def user_must_not_be_deleted
-    errors.add(:user, :deleted_account, message: "is not eligible to join communities") if user&.deleted?
+    errors.add(:user, :deleted_account, message: "is not eligible to join communities") if user&.access_blocked?
   end
 
   def email_domain_matches_community

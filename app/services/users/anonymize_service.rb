@@ -4,51 +4,93 @@ module Users
   class AnonymizeService
     class Error < StandardError; end
 
-    def self.call(user)
-      new(user).call
+    def self.call(user, &authorize)
+      new(user).call(&authorize)
+    end
+
+    def self.replay!
+      pending = 0
+      finished = 0
+      User.where(id: User.pending_deletion_ids).find_each do |account|
+        if call(account) == :completed
+          finished += 1
+        else
+          pending += 1
+        end
+      end
+      Rails.logger.info("Account deletion replay completed=#{finished} pending=#{pending}")
+      raise Error, "Outstanding account deletions: #{pending}" if pending.positive?
+
+      finished
     end
 
     def initialize(user)
       @user = user
+      @created_at = user.created_at
     end
 
     def call
+      # Settings supplies the password/session check and calls accept inside
+      # its transaction. A failed commit cannot roll back the separate journal.
+      accepted = block_given? ? yield(method(:accept!)) : User.transaction { accept! }
+      return :rejected unless accepted
+
       User.transaction do
-        user.lock!
+        lock_account!
         unless user.deleted?
           original_email = user.email_address
           original_unconfirmed = user.unconfirmed_email
           avatar_blob = user.avatar.blob if user.avatar.attached?
-          deleted_at = Time.current
-
-          # Persist deletion intent outside database snapshots before changing any records.
-          Users::DeletionRegistry.record!(user, deleted_at: deleted_at)
-          cancel_active_commitments!
-          scrub_user_profile!(deleted_at)
+          scrub_user_profile!(@deleted_at)
           deidentify_retained_history!
           destroy_ephemeral_associations!(original_email, original_unconfirmed)
           record_tombstone!(avatar_blob)
         end
       end
-
       AccountDeletionTombstone.find_by(user_id: user.id)&.enqueue_avatar_purge
-
-      true
-    rescue StandardError => e
-      Rails.logger.error("[Users::AnonymizeService] Failed to anonymize User##{user.id}: #{e.message}")
-      false
+      :completed
+    rescue StandardError => error
+      Rails.logger.error("Account deletion user_id=#{user.id} error=#{error.class.name}")
+      reconcile
     end
 
     private
 
     attr_reader :user
 
+    def lock_account!
+      user.lock!
+      raise Error, "Account has changed" unless user.created_at == @created_at
+    end
+
+    def accept!
+      lock_account!
+      return true if user.deleted?
+
+      @attempted = true
+      @deleted_at = Time.iso8601(DeletionRegistry.record!(user, deleted_at: Time.current))
+      user.sessions.destroy_all
+      user.credential_link_requests.delete_all
+      cancel_active_commitments!
+      Notification.where(actor_id: user.id).update_all(actor_id: nil)
+      true
+    end
+
+    def reconcile
+      return :completed if User.where(id: user.id, created_at: @created_at).where.not(deleted_at: nil).exists?
+      return :pending if @deleted_at || DeletionRegistry.current.recorded?(user)
+
+      :rejected
+    rescue StandardError
+      @deleted_at ? :pending : (@attempted ? :unknown : :rejected)
+    end
+
     def cancel_active_commitments!
       user.ride_schedules.active.find_each do |schedule|
         RideSchedules::TransitionService.call(schedule: schedule, actor: user, action: :pause)
       end
       # Cancel pending and accepted passenger bookings
-      user.bookings.active.find_each do |b|
+      user.bookings.cancelable.find_each do |b|
         Bookings::CancelService.call(b, actor: user)
       end
 
@@ -106,12 +148,9 @@ module Users
     end
 
     def destroy_ephemeral_associations!(orig_email, orig_unconfirmed)
-      # Terminate active sessions immediately
-      user.sessions.destroy_all
-      user.credential_link_requests.delete_all
-
       # Purge user chat messages
       user.chat_messages.destroy_all
+      user.chat_read_states.delete_all
 
       # Purge received and acted notifications
       user.received_notifications.destroy_all

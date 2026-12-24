@@ -14,7 +14,7 @@ class Settings::BaseController < ApplicationController
     @user.assign_attributes(attributes)
     User.transaction do
       account = User.lock.find(@user.id)
-      if account.deleted? || account.slice(*credentials.keys) != credentials || !account.sessions.exists?(Current.session.id)
+      if account.access_blocked? || account.slice(*credentials.keys) != credentials || !account.sessions.exists?(Current.session.id)
         @user = account
         @user.errors.add(:base, "Your account changed. Reload Settings and try again.")
         next false

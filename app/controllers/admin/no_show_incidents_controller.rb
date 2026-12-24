@@ -66,6 +66,7 @@ module Admin
       @participants = [ @ride_post.user, *@ride_post.bookings.map(&:passenger), @incident.user ].uniq(&:id)
       @strike_counts = NoShowIncident.upheld.where(user_id: @participants.map(&:id))
         .where("occurred_at >= ?", 60.days.ago).group(:user_id).count
+      @hide_reasons = @incident.personal_details_removed?
       @adjudicable = @incident.adjudicable_by?(Current.user)
     end
 

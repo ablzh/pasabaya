@@ -95,7 +95,7 @@
     </div>
 
     <%# Notes %>
-    <% if @ride_schedule.notes.present? %>
+    <% if @ride_schedule.notes.present? && !@ride_schedule.user.access_blocked? %>
       <div class="pt-4 border-t border-neutral-100 dark:border-neutral-800">
         <p class="text-xs font-semibold uppercase tracking-wider text-neutral-400 mb-1">Driver's Notes</p>
         <p class="text-sm text-neutral-700 dark:text-neutral-300 whitespace-pre-wrap leading-relaxed"><%= @ride_schedule.notes %></p>
@@ -107,7 +107,7 @@
       <%= user_avatar(@ride_schedule.user, classes: "size-9 text-xs shrink-0") %>
       <div>
         <p class="text-sm font-semibold text-neutral-900 dark:text-white leading-tight">
-          <%= @ride_schedule.user.first_name %> <%= @ride_schedule.user.last_name %>
+          <%= @ride_schedule.user.display_name %>
         </p>
         <p class="text-xs text-neutral-500">Driver</p>
       </div>

@@ -19,6 +19,11 @@ namespace :retention do
     RidePosts::ReviewChats.call
   end
 
+  desc "Retry journaled cancellations and anonymization without a queue"
+  task retry_deletions: :environment do
+    puts "Deletions completed=#{Users::AnonymizeService.replay!}"
+  end
+
   desc "Scrub expired chat, memberships, and signup requests and re-apply account deletions after database snapshot restoration"
   task scrub: :environment do
     RidePosts::ReviewChats.call
@@ -30,19 +35,7 @@ namespace :retention do
 
     puts "Purged #{RegistrationRequest.purge_expired!} expired signup requests."
 
-    # Close the journal before replaying: anonymization may append to it.
-    deletions = []
-    Users::DeletionRegistry.each { |entry| deletions << entry }
-    reapplied_count = 0
-    deletions.uniq.each do |user_id, created_at, _deleted_at|
-      user = User.find_by(id: user_id)
-      next unless user && user.created_at.iso8601(6) == created_at && !user.deleted?
-
-      unless Users::AnonymizeService.call(user)
-        raise Users::AnonymizeService::Error, "Restored User##{user.id} could not be anonymized"
-      end
-      reapplied_count += 1
-    end
+    reapplied_count = Users::AnonymizeService.replay!
     puts "Re-applied anonymization for #{reapplied_count} restored user account(s)."
     AccountDeletionTombstone.where.not(avatar_blob_id: nil).find_each(&:enqueue_avatar_purge)
   end

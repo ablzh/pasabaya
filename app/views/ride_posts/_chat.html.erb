@@ -11,7 +11,7 @@
             <%= ride_post.origin&.name || "Choose origin" %> &rarr; <%= ride_post.destination&.name || "Choose destination" %>
           </h2>
           <p class="truncate text-xs text-neutral-500 mt-0.5">
-            Driver: <%= ride_post.user.first_name %> <%= ride_post.user.last_name %> &bull; <%= pluralize(participant_count, "participant") %>
+            Driver: <%= ride_post.user.display_name %> &bull; <%= pluralize(participant_count, "participant") %>
           </p>
         </div>
       </div>

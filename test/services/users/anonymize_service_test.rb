@@ -16,6 +16,65 @@ class Users::AnonymizeServiceTest < ActiveSupport::TestCase
     )
   end
 
+  test "a failed first cancellation stays pending until replay settles the driver's rides once" do
+    ride = ride_posts(:one)
+    ride.update_columns(user_id: @user.id)
+    booking = bookings(:one)
+    Bookings::AcceptService.call(booking, actor: @user)
+    @user.sessions.create!
+    with_stubbed_method(RidePosts::CancelService, :call_many, ->(*) { raise IOError }) do
+      assert_equal :pending, Users::AnonymizeService.call(@user)
+    end
+    assert @user.reload.access_blocked?
+    assert_not ride.reload.bookable?
+    assert booking.reload.accepted?
+    assert_equal 1, Users::AnonymizeService.replay!
+    assert_equal 0, Users::AnonymizeService.replay!
+    assert ride.reload.canceled?
+    assert booking.reload.canceled?
+    assert_nil Notification.where(notifiable: ride, event_name: "ride.canceled").sole.actor_id
+    assert_nil ride.notes
+    assert_equal 1, File.readlines(Users::DeletionRegistry.path).size
+  end
+
+  test "independent readers refresh appended requests and fail closed on truncation" do
+    reader = Users::DeletionRegistry.new(Users::DeletionRegistry.path)
+    assert_not reader.recorded?(@user)
+    Users::DeletionRegistry.record!(@user, deleted_at: Time.current)
+    assert reader.recorded?(@user)
+    assert_not @user.eligible_for_booking?
+    assert_not @user.eligible_for_offering?
+    assert_not @user.update(first_name: "Returned")
+    @user.reload.update_columns(created_at: @user.created_at + 1.second)
+    assert_not reader.recorded?(@user)
+    File.truncate(Users::DeletionRegistry.path, 0)
+    assert @user.access_blocked?
+    assert_raises(IOError) { reader.recorded?(@user) }
+  end
+
+  test "an interrupted scrub commits each cancellation once and preserves completed bookings" do
+    ride = ride_posts(:one)
+    booking = Bookings::CreateService.call(ride_post: ride, passenger: @user)
+    Bookings::AcceptService.call(booking, actor: ride.user)
+    completed = ride_posts(:two)
+    history = Booking.create!(ride_post: completed, passenger: @user, status: :accepted)
+    completed.update_columns(status: :completed, remaining_seats: 0)
+    with_stubbed_method(AccountDeletionTombstone, :find_or_create_by!, ->(*) { raise IOError }) do
+      assert_equal :pending, Users::AnonymizeService.call(@user)
+    end
+    assert_not @user.reload.deleted?
+    assert @user.access_blocked?
+    assert booking.reload.canceled?
+    assert_equal ride.seats, ride.reload.remaining_seats
+    assert_nil Notification.find_by!(notifiable: ride, event_name: "booking.canceled").actor_id
+    assert_equal :completed, Users::AnonymizeService.call(@user)
+    assert_equal :completed, Users::AnonymizeService.call(@user)
+    assert_equal 1, Notification.where(notifiable: ride, event_name: "booking.canceled").count
+    assert_equal 1, File.readlines(Users::DeletionRegistry.path).size
+    assert history.reload.accepted?
+    assert_equal 0, completed.reload.remaining_seats
+  end
+
   test "scrubs all direct personal identifiers and marks user as deleted" do
     orig_id = @user.id
     result = Users::AnonymizeService.call(@user)
@@ -242,7 +301,7 @@ class Users::AnonymizeServiceTest < ActiveSupport::TestCase
 
   test "does not mutate the account when the deletion registry cannot be written" do
     with_stubbed_method(Users::DeletionRegistry, :record!, ->(*) { raise IOError, "registry unavailable" }) do
-      assert_not Users::AnonymizeService.call(@user)
+      assert_equal :rejected, Users::AnonymizeService.call(@user)
     end
 
     assert_not @user.reload.deleted?

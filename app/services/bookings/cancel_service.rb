@@ -48,6 +48,7 @@ module Bookings
         end
 
         return b if b.canceled?
+        raise InvalidStateError, "Completed bookings cannot be canceled" if ride.completed?
 
         unless b.active?
           raise InvalidStateError, "Only active (pending or accepted) bookings can be canceled"

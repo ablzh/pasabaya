@@ -9,7 +9,7 @@ module RideSchedules
         raise Error, "An ended schedule cannot be changed" if schedule.archived?
 
         owner = User.lock.find(actor.id)
-        raise Error, "This account cannot change schedules" if owner.deleted?
+        raise Error, "This account cannot change schedules" if owner.access_blocked?
 
         schedule.assign_attributes(attributes)
         schedule.user = owner if schedule.user_id == owner.id

@@ -209,12 +209,12 @@
       <div class="max-w-md">
         <h2 class="text-xl font-bold text-red-600 dark:text-red-400 mb-2">Delete Account</h2>
         <p class="text-sm text-neutral-600 dark:text-neutral-400">
-          Permanently remove your profile and all associated data. This action is irreversible.
+          We’ll sign you out on all devices and cancel upcoming rides and bookings immediately. Cleanup retries automatically. Completed trips and reviews remain without your personal details.
         </p>
       </div>
       <div class="shrink-0 w-full sm:w-auto">
         <%= form_with url: settings_user_path, method: :delete, id: "account_deletion_form", data: { turbo_confirm: "Are you sure you want to permanently delete your account?
-  All your rides will also be deleted." }, class: "space-y-4" do |form| %>
+  Your upcoming rides and bookings will be canceled." }, class: "space-y-4" do |form| %>
           <%= render Forms::ErrorSummary::Component.new(record: @user, form: form,
             title: "Your account wasn’t deleted. Check the highlighted field.") if controller_name == "users" %>
           <%= render(Forms::Component.new(label: "Current password", id: form.field_id(:password_challenge),

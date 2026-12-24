@@ -26,7 +26,7 @@
       <p class="text-sm text-neutral-900 dark:text-white <%= notification.read? ? "font-medium" : "font-bold" %>">
         <% case notification.event_name %>
         <% when "booking.requested" %>
-          <%= notification.actor&.first_name || "A passenger" %> requested a seat on your ride.
+          <%= notification.actor&.display_first_name || "A passenger" %> requested a seat on your ride.
         <% when "booking.accepted" %>
           Your seat request has been confirmed!
         <% when "booking.declined" %>
@@ -40,7 +40,7 @@
             A driver posted a ride matching your route alert.
           <% end %>
         <% when "booking.canceled" %>
-          <%= notification.actor&.first_name || "A user" %> canceled their seat booking.
+          <%= notification.actor&.display_first_name || "A user" %> canceled their seat booking.
         <% when "ride.canceled" %>
           A ride you had booked has been canceled by the driver.
         <% when "incident.resolved" %>

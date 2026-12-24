@@ -10,6 +10,14 @@ module Bookings
       bookings(:one).destroy!
     end
 
+    test "an unavailable cutoff queue leaves a single request and event" do
+      with_stubbed_method(BookingCutoffJob, :set, ->(*) { raise IOError }) do
+        assert_difference [ "Booking.count", "Notification.count" ] do
+          CreateService.call(ride_post: @ride, passenger: @passenger)
+        end
+      end
+    end
+
     test "creates a request with its notification and cutoff job" do
       booking = nil
       assert_enqueued_with(job: BookingCutoffJob, args: [ @ride.id ], at: @ride.booking_cutoff_at) do

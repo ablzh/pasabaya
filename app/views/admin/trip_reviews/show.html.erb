@@ -10,7 +10,7 @@
     <div><dt class="text-xs text-neutral-500 dark:text-neutral-400">Departure</dt><dd class="mt-1 text-sm"><%= admin_timestamp(@trip_review.ride_post.booking_cutoff_at) %></dd></div>
   </dl>
   <h2 class="mt-6 text-sm font-semibold">Participant comment</h2>
-  <p class="mt-2 whitespace-pre-wrap break-words text-sm"><%= @trip_review.notes.presence || "No comment retained." %></p>
+  <p class="mt-2 whitespace-pre-wrap break-words text-sm"><%= @trip_review.visible_notes.presence || "No comment retained." %></p>
   <% if @incident %>
     <div class="mt-6 flex flex-wrap items-center gap-3 border-t border-neutral-200 pt-5 dark:border-neutral-700">
       <%= admin_status_badge(@incident.status) %>

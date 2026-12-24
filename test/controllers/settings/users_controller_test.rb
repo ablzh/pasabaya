@@ -14,6 +14,28 @@ class Settings::UsersControllerTest < ActionDispatch::IntegrationTest
     sign_in_as(@user)
   end
 
+  test "failure of the first write leaves both sessions blocked and the request pending" do
+    other_session = @user.sessions.create!
+    other = open_session
+    other.sign_in_as(@user)
+    with_stubbed_method(RidePosts::CancelService, :call_many, ->(*) { raise ActiveRecord::StatementInvalid }) do
+      delete settings_user_path, params: { password_challenge: "password" }
+    end
+    assert_redirected_to root_path
+    assert_match(/requested/i, flash[:notice])
+    assert_empty cookies[:session_id]
+    assert_not @user.reload.deleted?
+    assert @user.access_blocked?
+    assert Session.exists?(other_session.id)
+    other.get settings_profile_path
+    other.assert_redirected_to new_session_path
+    assert_not @user.sessions.create.persisted?
+    assert_nil CredentialLinkRequest.issue!(@user, :password_reset_v2)
+    assert_equal :completed, Users::AnonymizeService.call(@user)
+    assert_empty @user.reload.sessions
+    assert_equal 1, File.readlines(Users::DeletionRegistry.path).size
+  end
+
   test "anonymizes account with valid password when unconstrained" do
     assert_no_difference("User.count") do
       delete settings_user_url, params: { password_challenge: "password" }

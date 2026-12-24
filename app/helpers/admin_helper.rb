@@ -3,7 +3,7 @@
 module AdminHelper
   def admin_user_name(user)
     return "Unknown account" unless user
-    return "Deleted account (##{user.id})" if user.deleted?
+    return "Deleted account (##{user.id})" if user.access_blocked?
 
     "#{user.first_name} #{user.last_name} (##{user.id})"
   end

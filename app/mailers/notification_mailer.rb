@@ -5,6 +5,7 @@ class NotificationMailer < ApplicationMailer
     @notification = params[:notification]
     @recipient = @notification.recipient
     @actor = @notification.actor
+    return if @recipient.access_blocked? || @actor&.access_blocked?
     @notifiable = @notification.notifiable
     @event_name = @notification.event_name
     @ride = @notifiable.is_a?(Booking) ? @notifiable.ride_post : (@notifiable if @notifiable.is_a?(RidePost))

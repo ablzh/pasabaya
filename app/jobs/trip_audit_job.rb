@@ -18,7 +18,7 @@ class TripAuditJob < ApplicationJob
       participants = ride_post.review_participants.to_a
       return if participants.size < 2
 
-      participants.reject! { |participant| participant.deleted? || participant.banned_at.present? }
+      participants.reject! { |participant| participant.access_blocked? || participant.banned_at.present? }
       participant_keys = participants.map { |p| "review_requested:#{ride_post.id}:#{p.id}" }
       existing_keys = Notification.where(delivery_key: participant_keys).pluck(:delivery_key).to_set
 

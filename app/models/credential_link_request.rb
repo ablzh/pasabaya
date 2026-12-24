@@ -12,6 +12,8 @@ class CredentialLinkRequest < ApplicationRecord
 
   def self.issue!(user, kind)
     user.with_lock do
+      next if user.access_blocked?
+
       previous = user.credential_link_requests.find_by(kind: kind)
       if previous&.password_reset_v2? && previous.current?
         previous.update!(email_enqueue_pending: true)
@@ -75,7 +77,7 @@ class CredentialLinkRequest < ApplicationRecord
   end
 
   def current?
-    !user.deleted? && created_at > LIFETIMES.fetch(kind.to_sym).ago &&
+    !user.access_blocked? && created_at > LIFETIMES.fetch(kind.to_sym).ago &&
       (!email_confirmation_v2? || user.unconfirmed_email.present?) &&
       credential_fingerprint == current_fingerprint
   end

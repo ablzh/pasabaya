@@ -37,7 +37,7 @@ class Notification < ApplicationRecord
   def summary
     case event_name
     when "booking.requested"
-      "#{actor&.first_name || 'A passenger'} requested a seat on your ride."
+      "#{actor&.display_first_name || 'A passenger'} requested a seat on your ride."
     when "booking.accepted"
       "Your seat request has been confirmed!"
     when "booking.declined"
@@ -47,7 +47,7 @@ class Notification < ApplicationRecord
     when "route.alert"
       "A driver posted a matching ride for your route alert!"
     when "booking.canceled"
-      "#{actor&.first_name || 'A user'} canceled their seat booking."
+      "#{actor&.display_first_name || 'A user'} canceled their seat booking."
     when "ride.canceled"
       "A ride you had booked has been canceled by the driver."
     when "review.requested"
@@ -105,6 +105,9 @@ class Notification < ApplicationRecord
     # Keep transport calls outside SQLite write transactions.
     reload
     return if delivered?
+
+    ActiveRecord::Associations::Preloader.new(records: [ self ], associations: [ :recipient, :actor ]).call
+    return if recipient.access_blocked? || actor&.access_blocked?
     return unless route_alert_available?
 
     if EMAIL_EVENTS.include?(event_name) && recipient&.email_address.present? && email_delivered_at.nil?
