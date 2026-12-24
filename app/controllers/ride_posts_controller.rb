@@ -187,7 +187,7 @@ class RidePostsController < ApplicationController
     @can_request_seat = @ride_post.authorized_for_booking?(Current.user)
     @can_chat = @ride_post.user_authorized_for_chat?(Current.user)
     @can_review = @ride_post.reviewable_by?(Current.user)
-    @driver_communities = @ride_post.user.verified_communities.to_a
+    @driver_communities = @ride_post.user.verified_communities.to_a if Current.user && Current.user != @ride_post.user
     return unless @can_chat
 
     @chat_unlocked = @ride_post.chat_unlocked?
