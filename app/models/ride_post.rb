@@ -131,8 +131,7 @@ class RidePost < ApplicationRecord
     ))
   }
 
-  scope :before_booking_cutoff, -> {
-    now = Time.current
+  scope :before_booking_cutoff, ->(now = Time.current) {
     date = now.in_time_zone("Asia/Manila").to_date
     first_date = now < date.in_time_zone("Asia/Manila").end_of_day ? date : date.tomorrow
     where(
@@ -141,6 +140,23 @@ class RidePost < ApplicationRecord
       "(ride_posts.departure_date >= :first_date OR (ride_posts.departure_date IS NULL AND ride_posts.departure_time > :now)))",
       exact: departure_choices.fetch("exact_time"), now: now, first_date: first_date
     )
+  }
+
+  # A cancellation during the ordinary messaging window starts a fresh
+  # 24 hours. Later cancellations keep the original departure deadline.
+  scope :within_chat_history, -> {
+    threshold = 31.days.ago
+    ordinary = before_booking_cutoff(threshold)
+    # SQLite stores UTC. Preserve fractional seconds when subtracting a day,
+    # and compare date-only departures at Manila midnight (UTC + 8).
+    during_window = where(<<~SQL, exact: departure_choices.fetch("exact_time"))
+      CASE WHEN ride_posts.departure_choice = :exact OR ride_posts.departure_date IS NULL
+        THEN ride_posts.departure_time > (date(substr(ride_posts.canceled_at, 1, 10), '-1 day') || substr(ride_posts.canceled_at, 11))
+        ELSE ride_posts.departure_date >= date(substr(ride_posts.canceled_at, 1, 19), '-1 day', '+8 hours')
+      END
+    SQL
+    recent_cancellations = canceled.where("ride_posts.canceled_at > ?", threshold).merge(ordinary.or(during_window))
+    ordinary.where.not(status: [ :canceled, :draft ]).or(recent_cancellations).chat_review_cleared
   }
 
   scope :accepting_requests, -> {
