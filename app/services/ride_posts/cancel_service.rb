@@ -57,6 +57,7 @@ module RidePosts
         raise UnauthorizedError, "Only the driver can cancel this ride"
       end
       return if ride.canceled?
+      raise InvalidStateError, "Private drafts cannot be canceled" if ride.draft?
       raise InvalidStateError, "Completed trips cannot be canceled" if ride.completed?
 
       active_bookings = ride.bookings.select(&:active?)

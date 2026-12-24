@@ -9,6 +9,19 @@ module RidePosts
       @booking = bookings(:one)
     end
 
+    test "a draft cannot be canceled alone or in a batch" do
+      draft = @ride.dup
+      draft.update!(status: :draft)
+
+      assert_raises(CancelService::InvalidStateError) { CancelService.call(draft, actor: @driver) }
+      assert_raises(CancelService::InvalidStateError) do
+        CancelService.call_many(RidePost.where(id: [ @ride.id, draft.id ]), actor: @driver)
+      end
+      assert draft.reload.draft?
+      assert @ride.reload.active?
+      assert_empty draft.ride_post_dispatches.cancellation_refresh
+    end
+
     test "driver canceling a ride cancels all active bookings and notifies passengers" do
       assert_difference("Notification.count", 1) do
         CancelService.call(@ride, actor: @driver)

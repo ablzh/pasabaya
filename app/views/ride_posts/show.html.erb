@@ -250,7 +250,7 @@
           <% end %>
 
           <%# DANGER ZONE / TRIP MANAGEMENT (At the bottom, safely positioned) %>
-          <% if Current.user == @ride_post.user && !@ride_post.canceled? && !@ride_post.completed? %>
+          <% if Current.user == @ride_post.user && @ride_post.published? %>
             <div class="order-7 w-full mt-8 pt-6 border-t border-neutral-100 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-red-50/40 dark:bg-red-950/10 border border-red-100 dark:border-red-900/20">
               <div>
                 <h3 class="text-sm font-bold text-red-700 dark:text-red-400">Cancel Entire Trip</h3>
