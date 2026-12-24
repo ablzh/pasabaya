@@ -36,25 +36,21 @@ class CommunityMembershipsController < ApplicationController
   end
 
   def verify
-    membership = CommunityMembership.find_by_token_for(:verification, params[:token])
+    membership = CommunityMembership.transaction do
+      candidate = CommunityMembership.find_by_token_for(:verification, params[:token])
+      next unless candidate&.pending_verification?
+      next if authenticated? && Current.user.id != candidate.user_id
 
-    if membership.nil?
-      redirect_to root_path, alert: "The verification link is invalid or has expired. Open the Hub page and request a new verification link."
-      return
+      candidate.verify!
+      candidate
+    end
+    unless membership
+      return redirect_to root_path, alert: "This verification link is invalid for this account or has expired. Request a new link from the Hub page."
     end
 
-    if authenticated? && Current.user.id != membership.user_id
-      redirect_to root_path, alert: "This verification link belongs to a different account. Sign in with the account that requested it."
-      return
-    end
-
-    if CommunityMembership.active_verified.where(institutional_email: membership.institutional_email).where.not(id: membership.id).exists?
-      redirect_to root_path, alert: "This institutional email address is already verified by another account."
-      return
-    end
-
-    membership.verify!
     target = authenticated? ? community_path(membership.community) : new_session_path
     redirect_to target, notice: "Your email has been verified! Welcome to #{membership.community.name}."
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, ActiveRecord::RecordNotFound
+    redirect_to root_path, alert: "This address could not be verified. Check your Hub and request a new link."
   end
 end

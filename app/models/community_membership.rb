@@ -44,7 +44,13 @@ class CommunityMembership < ApplicationRecord
   end
 
   def verify!
-    transaction do
+    requested = [ user_id, community_id, institutional_email, updated_at ]
+    with_lock do
+      if requested != [ user_id, community_id, institutional_email, updated_at ] || user.deleted?
+        errors.add(:base, :stale, message: "Request a new verification link")
+        raise ActiveRecord::RecordInvalid.new(self)
+      end
+
       if revoked_at.present?
         errors.add(:base, :revoked_membership, message: "Revoked membership cannot be verified directly. Please request a new verification link.")
         raise ActiveRecord::RecordInvalid.new(self)
