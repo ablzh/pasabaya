@@ -3,6 +3,9 @@
 class NotificationMailer < ApplicationMailer
   def event_notification
     @notification = params[:notification]
+    if Notification::BOOKING_EVENTS.include?(@notification.event_name)
+      return unless @notification.reload.current_booking_event?
+    end
     @recipient = @notification.recipient
     @actor = @notification.actor
     return if @recipient.access_blocked? || @actor&.access_blocked?

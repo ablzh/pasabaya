@@ -7,6 +7,17 @@ class NotificationsChannelTest < ActionCable::Channel::TestCase
     stub_connection current_user: @user, current_session: @session
   end
 
+  test "a queued seat request disappears when the original booking is withdrawn" do
+    subscribe signed_stream_name: Turbo::StreamsChannel.signed_stream_name([ @user, :notifications ])
+    payload = %(<turbo-stream><template><div data-booking-event-id="#{notifications(:one).id}">Request</div></template></turbo-stream>)
+    subscription.deliver_or_reject(payload)
+    assert_equal 1, transmissions.size
+    booking = bookings(:one)
+    Bookings::CancelService.call(booking, actor: booking.passenger)
+    subscription.deliver_or_reject(payload)
+    assert_equal 1, transmissions.size
+  end
+
   test "queued chat previews recheck access before delivery" do
     ride = ride_posts(:one)
     bookings(:one).update_columns(status: Booking.statuses[:accepted], accepted_at: 1.hour.ago)

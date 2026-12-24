@@ -21,6 +21,7 @@ module RidePosts
         locked.each do |ride|
           cancel_locked_ride(ride, actor, existing_keys)
         end
+        Notification.refresh_booking_inboxes(active.map { |_, booking| booking.id })
         locked
       end
     end
