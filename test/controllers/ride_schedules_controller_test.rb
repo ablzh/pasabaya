@@ -12,6 +12,28 @@ class RideSchedulesControllerTest < ActionDispatch::IntegrationTest
 
   teardown { travel_back }
 
+  test "the driver sees active passenger avatars and request counts and a passenger sees only their status" do
+    post ride_posts_url, params: { ride_type: "regular", ride_post: @params, intent: "publish" }
+    schedule = @driver.ride_schedules.last
+    ride = schedule.ride_posts.first
+    passenger = users(:two)
+    passenger.avatar.attach(io: StringIO.new(Vips::Image.black(2, 2).pngsave_buffer), filename: "passenger.png", content_type: "image/png")
+    Booking.create!(ride_post: ride, passenger: passenger, status: :accepted)
+    other = User.create!(email_address: "waiting@example.test", password: "password", first_name: "Waiting", last_name: "Passenger")
+    Booking.create!(ride_post: ride, passenger: other)
+    get ride_schedule_url(schedule)
+    assert_response :success
+    assert_includes response.body, "1 passenger"
+    assert_includes response.body, "1 request pending"
+    assert_select "img[src*='passenger.png']"
+
+    sign_in_as(other)
+    get ride_schedule_url(schedule)
+    assert_includes response.body, "Booking request pending"
+    assert_not_includes response.body, "1 request pending"
+    assert_select "img[src*='passenger.png']", count: 0
+  end
+
   test "conversion prevents both publication paths while the series remains editable" do
     source = @driver.ride_posts.create!(status: :draft, origin: @origin, destination: @destination, seats: 3, departure_time: 1.day.from_now)
     post ride_posts_url, params: { ride_type: "regular", ride_post: @params.merge(source_ride_post_id: source.id), intent: "publish" }

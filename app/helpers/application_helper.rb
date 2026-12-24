@@ -11,6 +11,10 @@ module ApplicationHelper
     end
   end
 
+  def current_unread_notifications_count
+    @current_unread_notifications_count ||= Notification.inbox_for(Current.user).unread.count
+  end
+
   def current_unread_chats_count
     @current_unread_chats_count ||= Current.user.unread_chats_count
   end

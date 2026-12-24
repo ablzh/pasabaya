@@ -25,6 +25,21 @@ class RouteSubscription < ApplicationRecord
       .where("departure_date IS NULL OR departure_date >= ?", Date.current)
   }
 
+  # Revalidate saved matches in one query, including the current audience,
+  # the booking window and any seat request made since the alert was sent.
+  def self.available_for(user)
+    return none unless user.eligible_for_booking?
+
+    fulfilled.where(user_id: user.id).joins(:ride_post)
+      .merge(RidePost.accepting_requests.visible_to(user))
+      .where.not(ride_posts: { user_id: user.id })
+      .where.not(ride_post_id: user.bookings.active.select(:ride_post_id))
+      .where("route_subscriptions.origin_id = ride_posts.origin_id AND route_subscriptions.destination_id = ride_posts.destination_id")
+      .where("route_subscriptions.departure_date IS NULL OR (route_subscriptions.departure_date >= ? AND route_subscriptions.departure_date = ride_posts.departure_date)", Date.current)
+      .where("route_subscriptions.community_id IS NULL OR route_subscriptions.community_id = ride_posts.community_id")
+      .where("NOT route_subscriptions.ladies_only OR ride_posts.ladies_only")
+  end
+
   def self.expire_overdue!
     where(status: :active).where("departure_date < ?", Date.current).update_all(status: statuses[:expired])
   end

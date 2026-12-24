@@ -31,8 +31,9 @@ class RideSchedulesController < ApplicationController
     RideSchedules::MaterializeService.call(@ride_schedule) if @ride_schedule.active?
     states = Current.user&.id == @ride_schedule.user_id ? [ :active, :fulfilled, :canceled ] : [ :active, :fulfilled ]
     @departures = @ride_schedule.ride_posts.where(status: states).upcoming
-                                .visible_to(Current.user).includes(:origin, :destination, :user, ride_schedule: :user, bookings: { passenger: { avatar_attachment: :blob } })
-                                .order(:departure_date, :departure_time)
+                                .visible_to(Current.user).includes(:origin, :destination, :user, ride_schedule: :user)
+                                .order(:departure_date, :departure_time).to_a
+    @bookings_by_ride = visible_bookings.group_by(&:ride_post_id)
   end
 
   def pause
@@ -48,6 +49,17 @@ class RideSchedulesController < ApplicationController
   end
 
   private
+
+  def visible_bookings
+    return [] unless Current.user
+
+    active = Booking.active.where(ride_post_id: @departures.reject(&:canceled?).map(&:id))
+    if Current.user.id == @ride_schedule.user_id
+      active.includes(passenger: { avatar_attachment: :blob })
+    else
+      active.where(passenger_id: Current.user.id)
+    end
+  end
 
   def set_owned_schedule
     @ride_schedule = Current.user.ride_schedules.find(params[:id])

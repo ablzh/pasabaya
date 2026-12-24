@@ -1,6 +1,27 @@
 require "test_helper"
+require_relative "../test_helpers/request_profile"
 
 class TripPresentationQueriesTest < ActionDispatch::IntegrationTest
+  include RequestProfile
+
+  test "regular ride guests load no bookings even with two thousand cancellations" do
+    sample = ride_posts(:one)
+    schedule = users(:one).ride_schedules.create!(origin_id: sample.origin_id, destination_id: sample.destination_id,
+      weekdays_mask: 1 << Date.tomorrow.wday, departure_choice: :flexible, seats: 3, status: :active)
+    RideSchedules::MaterializeService.call(schedule)
+    ride = schedule.ride_posts.find_by!(departure_date: Date.tomorrow)
+    attributes = bookings(:one).attributes.except("id").merge("ride_post_id" => ride.id, "status" => :canceled,
+      "accepted_at" => 2.days.ago, "canceled_at" => 1.day.ago)
+    Booking.insert_all!(Array.new(2000) { attributes.dup })
+    counts = profile_request(ride_schedule_url(schedule), "guest schedule")
+    assert_equal 0, counts["Booking"]
+    booking = Booking.create!(ride_post: ride, passenger: users(:two))
+    sign_in_as(booking.passenger)
+    assert_equal 1, profile_request(ride_schedule_url(schedule), "passenger schedule")["Booking"]
+    sign_in_as(ride.user)
+    assert_equal 1, profile_request(ride_schedule_url(schedule), "driver schedule")["Booking"]
+  end
+
   test "search profile and hub cards retain the original creation dates across regular offers" do
     driver = users(:one)
     origin = locations(:one)

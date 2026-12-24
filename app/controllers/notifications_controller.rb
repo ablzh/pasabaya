@@ -5,7 +5,7 @@ class NotificationsController < ApplicationController
 
   # GET /notifications
   def index
-    @notifications = Notification.inbox_for(Current.user).includes(:actor, :notifiable).recent.limit(50)
+    @notifications = Current.user.inbox_notifications
   end
 
   def mark_all_as_read
@@ -16,13 +16,10 @@ class NotificationsController < ApplicationController
   # GET /notifications/:id
   def show
     @notification = Current.user.received_notifications.find(params[:id])
-    if Notification::BOOKING_EVENTS.include?(@notification.event_name) && !Notification.inbox_for(Current.user).exists?(@notification.id)
+    unless Notification.inbox_for(Current.user).exists?(@notification.id)
       return redirect_to ride_posts_path, notice: "The trip is no longer available.", status: :see_other
     end
     @notification.mark_as_read!
-    unless @notification.route_alert_available?
-      return redirect_to ride_posts_path, notice: "The trip is no longer available.", status: :see_other
-    end
 
     case @notification.notifiable
     when Booking
@@ -42,7 +39,7 @@ class NotificationsController < ApplicationController
       @incident = @decision.no_show_incident
       return head :not_found unless @incident.user_id == Current.user.id
 
-      @ride = @incident.ride_post
+      @ride = RidePost.includes(:origin, :destination).find(@incident.ride_post_id)
       @superseded = @incident.decisions.where("id > ?", @decision.id).exists?
       response.headers["Cache-Control"] = "no-store"
       render :incident_decision

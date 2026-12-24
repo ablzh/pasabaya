@@ -47,15 +47,26 @@ class User < ApplicationRecord
     candidates.select { |ride| ride.user_authorized_for_chat?(self, verified_community_ids: verified_ids) }
   end
 
+  def inbox_notifications
+    entries = Notification.inbox_for(self).includes(:actor, :notifiable).recent.limit(50).to_a
+    rides = entries.filter_map { |entry| entry.notifiable if entry.event_name == "route.alert" }
+    ActiveRecord::Associations::Preloader.new(records: rides, associations: [ :origin, :destination ]).call if rides.any?
+    entries
+  end
+
+  def broadcast_notification_list
+    Turbo::StreamsChannel.broadcast_update_to(
+      [ self, :notifications ], target: "notifications_list",
+      partial: "notifications/list", locals: { notifications: inbox_notifications }
+    )
+  end
+
   def mark_all_notifications_as_read!
     snapshot_id = received_notifications.maximum(:id)
     return unless snapshot_id
 
-    received_notifications.unread.where("id <= ?", snapshot_id).update_all(read_at: Time.current, updated_at: Time.current)
-    Turbo::StreamsChannel.broadcast_update_to(
-      [ self, :notifications ], target: "notifications_list",
-      partial: "notifications/list", locals: { notifications: Notification.inbox_for(self).includes(:actor, :notifiable).recent.limit(50) }
-    )
+    Notification.inbox_for(self).unread.where("notifications.id <= ?", snapshot_id).update_all(read_at: Time.current, updated_at: Time.current)
+    broadcast_notification_list
     Turbo::StreamsChannel.broadcast_update_to(
       [ self, :notifications ], targets: "[data-notification-count]",
       partial: "notifications/count", locals: { count: Notification.inbox_for(self).unread.count }
@@ -255,7 +266,7 @@ class User < ApplicationRecord
       "EXISTS (SELECT 1 FROM bookings WHERE bookings.ride_post_id = ride_posts.id AND (bookings.status = ? OR bookings.accepted_at IS NOT NULL)) OR EXISTS (SELECT 1 FROM chat_messages WHERE chat_messages.ride_post_id = ride_posts.id)",
       Booking.statuses[:accepted]
     )
-    active_driver_rides.or(RidePost.where(id: candidate_bookings.select(:ride_post_id)))
+    active_driver_rides.or(RidePost.where(id: candidate_bookings.select(:ride_post_id))).within_chat_history
   end
 
   def registration_attestation

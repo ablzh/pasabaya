@@ -7,6 +7,15 @@ class NotificationsChannelTest < ActionCable::Channel::TestCase
     stub_connection current_user: @user, current_session: @session
   end
 
+  test "queued badges use the current count when the last request has expired" do
+    subscribe signed_stream_name: Turbo::StreamsChannel.signed_stream_name([ @user, :notifications ])
+    bookings(:one).update_columns(status: Booking.statuses[:expired])
+    payload = %(<turbo-stream action="update" targets="[data-notification-count]"><template><span>1</span></template></turbo-stream>)
+    subscription.deliver_or_reject(payload)
+    assert_equal 1, transmissions.size
+    assert_empty Nokogiri::HTML.fragment(transmissions.first).at_css("template").text.strip
+  end
+
   test "a queued seat request disappears when the original booking is withdrawn" do
     subscribe signed_stream_name: Turbo::StreamsChannel.signed_stream_name([ @user, :notifications ])
     payload = %(<turbo-stream><template><div data-booking-event-id="#{notifications(:one).id}">Request</div></template></turbo-stream>)

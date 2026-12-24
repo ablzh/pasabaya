@@ -1,11 +1,74 @@
 require "test_helper"
+require_relative "../test_helpers/request_profile"
 
 class ChatsControllerTest < ActionDispatch::IntegrationTest
+  include RequestProfile
+
   setup do
     @ride = ride_posts(:one)
     @driver = @ride.user
     @passenger = users(:two)
     bookings(:one).update_columns(status: Booking.statuses[:accepted])
+  end
+
+  test "chat candidates retain the last cancellation day and respect exact and Manila cutoffs" do
+    travel_to Time.zone.local(2026, 12, 1, 8) do
+      cutoff = 31.days.ago
+      @ride.update_columns(departure_time: cutoff, departure_date: cutoff.to_date)
+      assert_not_includes @driver.authorized_chat_rides, @ride
+      @ride.update_columns(departure_time: cutoff + 1.second)
+      assert_includes @driver.authorized_chat_rides, @ride
+
+      @ride.update_columns(departure_choice: :morning, departure_time: nil)
+      assert_includes @driver.authorized_chat_rides, @ride
+      @ride.update_columns(departure_date: cutoff.to_date.yesterday)
+      assert_not_includes @driver.authorized_chat_rides, @ride
+
+      @ride.update_columns(status: :canceled, canceled_at: cutoff + 1.hour)
+      assert_includes @driver.authorized_chat_rides, @ride
+      @ride.update_columns(departure_choice: :exact_time, departure_time: cutoff - 2.hours)
+      assert_includes @driver.authorized_chat_rides, @ride
+      @ride.update_columns(canceled_at: cutoff)
+      assert_not_includes @driver.authorized_chat_rides, @ride
+      @ride.update_columns(canceled_at: cutoff + 22.hours)
+      assert_not_includes @driver.authorized_chat_rides, @ride
+      @ride.update_columns(departure_time: 1.day.ago, chat_review: :restricted)
+      assert_empty @driver.authorized_chat_rides
+    end
+  end
+
+  test "expired rides and their bookings never load into an empty inbox" do
+    bookings(:one).update_columns(status: Booking.statuses[:pending])
+    sign_in_as(@passenger)
+    get chats_url
+    samples = [ 20, 1980 ].map do |amount|
+      insert_chat_rides(amount, 32.days.ago)
+      profile_request(chats_url, "expired chats +#{amount}")
+    end
+    samples.each do |counts|
+      assert_equal 0, counts["RidePost"]
+      assert_equal 0, counts["Booking"]
+    end
+    assert_operator samples.last[:queries], :<=, samples.first[:queries] + 1
+    assert_select "[data-conversation-unread]", count: 0
+  end
+
+  test "loading eligible conversations has a bounded query count" do
+    sign_in_as(@passenger)
+    get chats_url
+    samples = [ 4, 45 ].map do |amount|
+      insert_chat_rides(amount, 1.day.ago)
+      profile_request(chats_url, "open chats +#{amount}")
+    end
+    assert_select "[data-conversation-unread]", count: 50
+    assert_operator samples.last[:queries], :<=, samples.first[:queries] + 1
+  end
+
+  def insert_chat_rides(amount, departure)
+    attributes = @ride.attributes.except("id").merge("departure_time" => departure,
+      "departure_date" => departure.to_date, "status" => :completed)
+    ids = RidePost.insert_all!(Array.new(amount) { attributes.dup }, returning: %w[id]).rows.flatten
+    Booking.insert_all!(ids.map { |id| { ride_post_id: id, passenger_id: @passenger.id, status: :accepted, accepted_at: departure - 1.hour } })
   end
 
   test "incomplete drafts are excluded from the owner's conversations" do

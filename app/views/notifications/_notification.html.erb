@@ -1,4 +1,3 @@
-<% if notification.route_alert_available? %>
 <div data-booking-event-id="<%= notification.id if Notification::BOOKING_EVENTS.include?(notification.event_name) && !notification.canceled_confirmation? %>" data-route-alert-id="<%= notification.id if notification.event_name == 'route.alert' %>" data-unread-notification="<%= !notification.read? %>" id="<%= dom_id(notification) %>" class="notification relative min-w-0 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/50 <%= 'bg-blue-50/30 dark:bg-blue-950/10' unless notification.read? %>">
   <%= link_to notification_path(notification), class: "flex min-w-0 items-start gap-3 p-4 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600" do %>
     <% unless notification.read? %>
@@ -59,4 +58,3 @@
     </div>
   <% end %>
 </div>
-<% end %>

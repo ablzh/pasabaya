@@ -13,6 +13,17 @@ class RouteAlertDeliverySafetyTest < ActiveSupport::TestCase
     @notification = Notification.find_by!(event_name: "route.alert", recipient: @passenger)
   end
 
+  test "the saved subscription and notification have to refer to the same ride and passenger" do
+    other = RidePost.create!(user: @ride.user, origin_id: @ride.origin_id, destination_id: @ride.destination_id,
+      departure_time: 2.days.from_now, status: :active, seats: 2)
+    @notification.update!(notifiable: other)
+    assert_not Notification.inbox_for(@passenger).exists?(@notification.id)
+    assert_no_emails { @notification.deliver! }
+    @notification.update!(notifiable: @ride, recipient: @ride.user)
+    assert_not Notification.inbox_for(@ride.user).exists?(@notification.id)
+    assert_no_emails { @notification.deliver! }
+  end
+
   test "queued alert does not email or broadcast when seats are no longer available and can retry" do
     @ride.update_columns(remaining_seats: 0)
     stream = Turbo::StreamsChannel.send(:stream_name_from, [ @passenger, :notifications ])
