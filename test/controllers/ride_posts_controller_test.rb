@@ -1,6 +1,18 @@
 require "test_helper"
 
 class RidePostsControllerTest < ActionDispatch::IntegrationTest
+  test "public driver card limits membership details to signed in viewers" do
+    ride = ride_posts(:two)
+    sign_out
+    assert_no_queries_match(/community_memberships/i) { get ride_post_url(ride) }
+    assert_response :success
+    details = [ communities(:two).name, "Female Profile", "Member since" ]
+    details.each { |detail| assert_not_includes response.body, detail }
+    sign_in_as(users(:one))
+    get ride_post_url(ride)
+    details.each { |detail| assert_includes response.body, detail }
+  end
+
   test "unchanged historical long notes allow unrelated form updates" do
     original = "Historical details " * 30
     @ride_post.update_columns(notes: original)

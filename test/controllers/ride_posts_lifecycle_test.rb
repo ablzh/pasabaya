@@ -55,6 +55,22 @@ class RidePostsLifecycleTest < ActionDispatch::IntegrationTest
     assert ride.reload.completed?
   end
 
+  test "cancel cannot expose a complete private draft" do
+    ride = ride_posts(:one).dup
+    ride.update!(status: :draft, notes: "Private pickup instructions")
+    sign_in_as(ride.user)
+    get ride_post_url(ride)
+    assert_select "form[action=?]", cancel_ride_post_path(ride), count: 0
+    assert_no_difference [ "RidePostDispatch.count", "Notification.count" ] do
+      patch cancel_ride_post_url(ride)
+    end
+    assert ride.reload.draft?
+    sign_out
+    get ride_post_url(ride)
+    assert_response :redirect
+    assert_not_includes response.body, ride.notes
+  end
+
   test "empty drafts stay private and failed publish cannot make them bookable" do
     sign_in_as(users(:one))
     post ride_posts_url, params: { ride_post: { notes: "Planning" }, intent: "draft" }

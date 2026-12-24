@@ -77,6 +77,19 @@ class CommunityMembershipsControllerTest < ActionDispatch::IntegrationTest
     assert membership.reload.verified?
   end
 
+  test "a stale verification cannot confirm the replacement mailbox" do
+    membership = @user.community_memberships.create!(community: @community, institutional_email: "first@accenture.com")
+    token = membership.generate_token_for(:verification)
+    stale = CommunityMembership.find(membership.id)
+    membership.update!(institutional_email: "second@accenture.com")
+    assert_raises(ActiveRecord::RecordInvalid) { stale.verify! }
+    get verify_community_membership_url(token: token)
+    assert_redirected_to root_url
+    assert_not membership.reload.verified?
+    get verify_community_membership_url(token: membership.generate_token_for(:verification))
+    assert membership.reload.verified?
+  end
+
   test "verify rejects invalid token" do
     get verify_community_membership_url(token: "invalid-token-123")
     assert_redirected_to root_url
