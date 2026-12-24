@@ -22,6 +22,26 @@ class NoShowIncidents::AdjudicateServiceTest < ActiveSupport::TestCase
     )
   end
 
+  test "an old decision cannot restart an expired freeze with three recent strikes" do
+    freeze_time do
+      Prosopite.pause do
+        3.times do
+          ride = @ride_post.dup
+          ride.save!
+          NoShowIncident.create!(ride_post: ride, user: @user, occurred_at: 15.days.ago, status: :upheld)
+        end
+      end
+      @user.update!(booking_freeze_until: 1.day.ago)
+      old = NoShowIncident.create!(ride_post: @ride_post, user: @user, occurred_at: 60.days.ago - 1.second)
+      adjudicate(old, status: :upheld)
+      assert_not @user.reload.booking_frozen?
+      adjudicate(old.reload, status: :dismissed)
+      old.reload.update!(occurred_at: 60.days.ago)
+      adjudicate(old, status: :upheld)
+      assert_equal 7.days.from_now, @user.reload.booking_freeze_until
+    end
+  end
+
   test "upholding incident creates notification and tracks strikes" do
     incident = NoShowIncident.create!(
       ride_post: @ride_post,

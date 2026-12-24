@@ -26,13 +26,19 @@ class CommunityMembership < ApplicationRecord
   }
 
   scope :expired, -> {
-    where.not(expires_at: nil)
+    where.not(verified_at: nil).where.not(expires_at: nil)
          .where("expires_at <= ?", Time.current)
          .where(revoked_at: nil)
   }
 
   def self.revoke_expired!
-    expired.find_each(&:revoke!)
+    expired.find_each do |membership|
+      membership.with_lock do
+        if membership.verified_at && !membership.revoked_at && membership.expires_at && membership.expires_at <= Time.current
+          membership.revoke!
+        end
+      end
+    end
   end
 
   def verified?

@@ -54,11 +54,11 @@ class User < ApplicationRecord
     received_notifications.unread.where("id <= ?", snapshot_id).update_all(read_at: Time.current, updated_at: Time.current)
     Turbo::StreamsChannel.broadcast_update_to(
       [ self, :notifications ], target: "notifications_list",
-      partial: "notifications/list", locals: { notifications: received_notifications.includes(:actor, :notifiable).recent.limit(50) }
+      partial: "notifications/list", locals: { notifications: Notification.inbox_for(self).includes(:actor, :notifiable).recent.limit(50) }
     )
     Turbo::StreamsChannel.broadcast_update_to(
       [ self, :notifications ], targets: "[data-notification-count]",
-      partial: "notifications/count", locals: { count: received_notifications.unread.count }
+      partial: "notifications/count", locals: { count: Notification.inbox_for(self).unread.count }
     )
   end
   has_many :community_memberships, dependent: :destroy

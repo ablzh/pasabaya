@@ -9,7 +9,7 @@ class NotificationDeliveryJob < ApplicationJob
   def perform(notification_id)
     notification = Notification.find_by(id: notification_id)
     return unless notification
-    return if notification.delivered?
+    return if notification.delivered? || notification.retired?
 
     notification.deliver!
   end

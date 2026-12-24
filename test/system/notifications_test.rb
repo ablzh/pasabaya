@@ -1,6 +1,21 @@
 require "application_system_test_case"
 
 class NotificationsSystemTest < ApplicationSystemTestCase
+  test "an open inbox keeps a canceled confirmation as neutral dated history" do
+    passenger = users(:two)
+    booking = bookings(:one)
+    Bookings::AcceptService.call(booking, actor: users(:one))
+    confirmation = booking.notifications.find_by!(event_name: "booking.accepted")
+    confirmation.deliver!
+    sign_in(passenger)
+    visit notifications_path
+    assert_selector "turbo-cable-stream-source[connected]", visible: :all
+    assert_selector "#notification_#{confirmation.id}", text: /confirmed/i
+    Bookings::CancelService.call(booking, actor: passenger)
+    assert_selector "#notification_#{confirmation.id}", text: /later canceled/i
+    assert_not confirmation.reload.read?
+  end
+
   test "notification row and keyboard link open the target and mark it read" do
     page.current_window.resize_to(320, 844)
     sign_in(users(:one))
@@ -40,7 +55,8 @@ class NotificationsSystemTest < ApplicationSystemTestCase
     assert_selector "#notifications_empty"
     assert_selector "turbo-cable-stream-source[connected]", visible: :all
 
-    notification = Notification.create!(recipient: user, notifiable: ride_posts(:one),
+    booking = Booking.create!(ride_post: ride_posts(:two), passenger: user, status: :accepted)
+    notification = Notification.create!(recipient: user, actor: users(:two), notifiable: booking,
                                         event_name: "booking.accepted", delivery_key: "first_streamed_notification")
     notification.deliver!
     assert_selector "#notifications_list #notification_#{notification.id}"

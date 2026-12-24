@@ -10,6 +10,38 @@ class NotificationTest < ActiveSupport::TestCase
     @ride = ride_posts(:one)
   end
 
+  test "cancel before delivery retires both queued booking events without sending email" do
+    booking = bookings(:one)
+    Bookings::AcceptService.call(booking, actor: @user)
+    confirmation = booking.notifications.find_by!(event_name: "booking.accepted")
+    RidePosts::CancelService.call(@ride, actor: @user)
+    assert_no_emails do
+      NotificationDeliveryJob.perform_now(confirmation.id)
+      NotificationDeliveryJob.perform_now(notifications(:one).id)
+    end
+    assert confirmation.reload.retired?
+    assert notifications(:one).reload.retired?
+  end
+
+  test "a delivered last seat stays dated history after cancellation and rebooking" do
+    booking = bookings(:one)
+    @ride.update!(seats: 1)
+    Bookings::AcceptService.call(booking, actor: @user)
+    confirmation = booking.notifications.find_by!(event_name: "booking.accepted")
+    assert_emails(1) { confirmation.deliver! }
+    confirmation.mark_as_read!
+    read_at = confirmation.read_at
+    Bookings::CancelService.call(booking, actor: booking.passenger)
+    replacement = Bookings::CreateService.call(ride_post: @ride.reload, passenger: booking.passenger)
+    Bookings::AcceptService.call(replacement, actor: @user)
+    assert confirmation.reload.canceled_confirmation?
+    assert_equal read_at, confirmation.read_at
+    assert_equal "info", confirmation.toast_type
+    assert_includes confirmation.summary, "canceled"
+    assert_not replacement.notifications.find_by!(event_name: "booking.accepted").canceled_confirmation?
+    assert_no_emails { confirmation.deliver! }
+  end
+
   { "raised" => ->(*) { raise IOError, "Queue unavailable" }, "aborted" => false }.each do |failure, result|
     test "#{failure} enqueue retains a pending notification for recovery" do
       notification = nil
@@ -71,9 +103,13 @@ class NotificationTest < ActiveSupport::TestCase
   end
 
   test "deliver! broadcasts toast partial to recipient notifications stream" do
+    @user = users(:two)
+    booking = bookings(:one)
+    booking.update!(status: :accepted)
     notification = Notification.create!(
       recipient: @user,
-      notifiable: @ride,
+      actor: @ride.user,
+      notifiable: booking,
       event_name: "booking.accepted",
       delivery_key: "broadcast_deliver_test",
       delivery_status: :pending

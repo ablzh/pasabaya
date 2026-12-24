@@ -148,6 +148,9 @@ class RidePostDispatchTest < ActiveSupport::TestCase
         raise "Cancellation inventory changed" unless ride.reload.remaining_seats == remaining_seats
         raise "Accepted history lost" unless booking.reload.canceled? && booking.accepted_at
         raise "Notification missing" unless Notification.exists?(delivery_key: "ride_canceled:#{ride.id}:booking:#{booking.id}")
+        inboxes = [ [ driver, :notifications ], [ passenger, :notifications ] ]
+        raise "Missing post-commit inbox refresh" unless broadcasts.size == 2 && (inboxes - broadcasts).empty?
+        broadcasts.clear
         RideCancellationBroadcastJob.perform_now(dispatch.id)
         expected = [ [ ride, :chat ], [ driver, :chats ], [ passenger, :chats ] ]
         raise "Wrong cancellation streams" unless broadcasts.size == expected.size && (expected - broadcasts).empty?

@@ -23,6 +23,7 @@ class Booking < ApplicationRecord
 
   before_save :record_acceptance, if: -> { accepted? && accepted_at.blank? }
   before_destroy :check_destruction_allowed, prepend: true
+  after_update_commit :refresh_canceled_booking, if: -> { saved_change_to_status? && canceled? }
 
   scope :active, -> { where(status: [ :pending, :accepted ]) }
   scope :cancelable, -> { active.joins(:ride_post).where.not(ride_posts: { status: :completed }) }
@@ -44,6 +45,10 @@ class Booking < ApplicationRecord
   end
 
   private
+
+  def refresh_canceled_booking
+    Notification.refresh_booking_inboxes([ id ])
+  end
 
   def refresh_creation_context
     # Save validations run inside SQLite's immediate transaction. Reloading here

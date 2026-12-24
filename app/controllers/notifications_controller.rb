@@ -5,7 +5,7 @@ class NotificationsController < ApplicationController
 
   # GET /notifications
   def index
-    @notifications = Current.user.received_notifications.includes(:actor, :notifiable).recent.limit(50)
+    @notifications = Notification.inbox_for(Current.user).includes(:actor, :notifiable).recent.limit(50)
   end
 
   def mark_all_as_read
@@ -16,6 +16,9 @@ class NotificationsController < ApplicationController
   # GET /notifications/:id
   def show
     @notification = Current.user.received_notifications.find(params[:id])
+    if Notification::BOOKING_EVENTS.include?(@notification.event_name) && !Notification.inbox_for(Current.user).exists?(@notification.id)
+      return redirect_to ride_posts_path, notice: "The trip is no longer available.", status: :see_other
+    end
     @notification.mark_as_read!
     unless @notification.route_alert_available?
       return redirect_to ride_posts_path, notice: "The trip is no longer available.", status: :see_other
@@ -23,13 +26,17 @@ class NotificationsController < ApplicationController
 
     case @notification.notifiable
     when Booking
-      if (ride = @notification.notifiable.ride_post)
+      if (ride = @notification.notifiable.ride_post) && ride.authorized_viewer?(Current.user)
         redirect_to ride_post_path(ride)
       else
         redirect_to ride_posts_path, notice: "The trip is no longer available."
       end
     when RidePost
-      redirect_to ride_post_path(@notification.notifiable)
+      if @notification.notifiable.authorized_viewer?(Current.user)
+        redirect_to ride_post_path(@notification.notifiable)
+      else
+        redirect_to ride_posts_path, notice: "The trip is no longer available.", status: :see_other
+      end
     when NoShowIncidentDecision
       @decision = @notification.notifiable
       @incident = @decision.no_show_incident

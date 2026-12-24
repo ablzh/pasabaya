@@ -13,12 +13,12 @@ class CommunityMembershipsController < ApplicationController
     @community = Community.find_by(slug: params[:community_id]) || Community.find(params[:community_id])
     institutional_email = params[:institutional_email].to_s.strip.downcase
 
-    @membership = Current.user.community_memberships.find_or_initialize_by(community: @community)
-    @membership.institutional_email = institutional_email
-    @membership.verified_at = nil
-    @membership.revoked_at = nil
+    saved = CommunityMembership.transaction do
+      @membership = Current.user.community_memberships.lock.find_or_initialize_by(community: @community)
+      @membership.update(institutional_email: institutional_email, verified_at: nil, revoked_at: nil, expires_at: nil)
+    end
 
-    if @membership.save
+    if saved
       CommunityMailer.verification_email(@membership).deliver_later
       redirect_to @community, notice: "Verification email sent to #{institutional_email}. Please check your inbox within 24 hours to confirm.", status: :see_other
     else

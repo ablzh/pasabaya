@@ -61,7 +61,7 @@ module NoShowIncidents
         )
 
         user = User.lock.find(incident_record.user_id)
-        if !user.access_blocked? && status == "upheld"
+        if !user.access_blocked? && status == "upheld" && NoShowIncident.recent_strikes_for(user).exists?(incident_record.id)
           strikes = user.recent_upheld_incidents_count
 
           if strikes >= 3 && !user.booking_frozen?
