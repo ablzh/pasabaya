@@ -9,7 +9,7 @@ class NotificationsReadAllTest < ActionDispatch::IntegrationTest
     observer = ->(_name, _start, _finish, _id, payload) do
       if !capturing && incoming.nil? && payload[:sql].include?('MAX("notifications"."id")')
         capturing = true
-        incoming = Notification.create!(recipient: user, notifiable: ride_posts(:one), event_name: "booking.accepted", delivery_key: "after-snapshot")
+        incoming = Notification.create!(recipient: user, notifiable: ride_posts(:one), event_name: "booking.canceled", delivery_key: "after-snapshot")
       end
     end
     ActiveSupport::Notifications.subscribed(observer, "sql.active_record") do
@@ -23,11 +23,11 @@ class NotificationsReadAllTest < ActionDispatch::IntegrationTest
   test "read all includes older undisplayed entries and affects only recipient" do
     user = users(:one)
     sign_in_as(user)
-    old = Notification.create!(recipient: user, notifiable: ride_posts(:one), event_name: "booking.accepted", delivery_key: "older-unread", created_at: 1.year.ago)
+    old = Notification.create!(recipient: user, notifiable: ride_posts(:one), event_name: "booking.canceled", delivery_key: "older-unread", created_at: 1.year.ago)
     51.times do |i|
-      Notification.create!(recipient: user, notifiable: ride_posts(:one), event_name: "booking.accepted", delivery_key: "unread-#{i}")
+      Notification.create!(recipient: user, notifiable: ride_posts(:one), event_name: "booking.canceled", delivery_key: "unread-#{i}")
     end
-    other = Notification.create!(recipient: users(:two), notifiable: ride_posts(:one), event_name: "booking.accepted", delivery_key: "other-unread")
+    other = Notification.create!(recipient: users(:two), notifiable: ride_posts(:one), event_name: "booking.canceled", delivery_key: "other-unread")
     patch mark_all_as_read_notifications_url
     assert_redirected_to notifications_url
     assert old.reload.read?

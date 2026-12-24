@@ -21,12 +21,16 @@ class Notification < ApplicationRecord
 
   def self.inbox_for(user)
     rows = where(recipient_id: user.id).where.not(delivery_status: :retired)
+    matches = RouteSubscription.available_for(user).select(:id, :ride_post_id)
+    alerts = rows.where(event_name: "route.alert", notifiable_type: "RidePost")
+      .where("(notifications.route_subscription_id, notifications.notifiable_id) IN (?)", matches)
     requests = Booking.pending.where(ride_post_id: RidePost.where(user_id: user.id, status: [ :active, :fulfilled ],
       requests_closed_at: nil).before_booking_cutoff.select(:id))
     participation = Booking.where(passenger_id: user.id)
     confirmed = participation.accepted.where(ride_post_id: RidePost.where(status: [ :active, :fulfilled, :completed ]).select(:id))
     canceled = participation.canceled.where.not(accepted_at: nil)
-    rows.where.not(event_name: BOOKING_EVENTS)
+    rows.where.not(event_name: BOOKING_EVENTS + [ "route.alert" ])
+      .or(alerts)
       .or(rows.where(event_name: "booking.requested", notifiable_type: "Booking", notifiable_id: requests.select(:id)))
       .or(rows.where(event_name: "booking.accepted", notifiable_type: "Booking", notifiable_id: confirmed.select(:id)))
       .or(rows.where(event_name: "booking.accepted", notifiable_type: "Booking", notifiable_id: canceled.select(:id))
@@ -151,11 +155,7 @@ class Notification < ApplicationRecord
   def route_alert_available?
     return true unless event_name == "route.alert"
 
-    ride = notifiable
-    subscription = route_subscription
-    ride.is_a?(RidePost) && subscription.present? && subscription.fulfilled? &&
-      subscription.user_id == recipient_id && subscription.ride_post_id == ride.id &&
-      subscription.matches_ride?(ride.reload)
+    Notification.inbox_for(recipient).where(event_name: "route.alert").exists?(id)
   end
 
   def deliver!
@@ -168,14 +168,9 @@ class Notification < ApplicationRecord
       update!(email_delivered_at: Time.current)
     end
 
-    return if BOOKING_EVENTS.include?(event_name) && !ready_for_delivery?
+    return if (BOOKING_EVENTS.include?(event_name) || event_name == "route.alert") && !ready_for_delivery?
 
-    Turbo::StreamsChannel.broadcast_prepend_to(
-      [ recipient, :notifications ],
-      target: "notifications_list",
-      partial: "notifications/notification",
-      locals: { notification: self }
-    )
+    recipient.broadcast_notification_list
 
     if BOOKING_EVENTS.include?(event_name)
       update_column(:delivered_at, Time.current)
