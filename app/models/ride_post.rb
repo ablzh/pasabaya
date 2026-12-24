@@ -191,6 +191,10 @@ class RidePost < ApplicationRecord
     departure_cutoff(departure_time, departure_date, departure_choice)
   end
 
+  def schedule_booking_cutoff
+    schedule_follow_up(BookingCutoffJob, booking_cutoff_at)
+  end
+
   def automatic_completion_at
     return unless booking_cutoff_at
 
@@ -510,15 +514,11 @@ class RidePost < ApplicationRecord
   end
 
   def schedule_trip_audit
-    TripAuditJob.set(wait_until: automatic_completion_at).perform_later(id)
+    schedule_follow_up(TripAuditJob, automatic_completion_at)
   end
 
   def should_schedule_cutoff?
     published? && booking_cutoff_at.present? && (saved_change_to_departure_time? || saved_change_to_departure_date? || saved_change_to_departure_choice? || saved_change_to_status?)
-  end
-
-  def schedule_booking_cutoff
-    BookingCutoffJob.set(wait_until: booking_cutoff_at).perform_later(id)
   end
 
   def should_schedule_chat_retention?
@@ -526,11 +526,14 @@ class RidePost < ApplicationRecord
   end
 
   def schedule_chat_retention
-    job = ChatRetentionJob.set(wait_until: chat_history_unavailable_at).perform_later(id)
-    raise ActiveJob::EnqueueError, "Chat retention was not enqueued" unless job
+    schedule_follow_up(ChatRetentionJob, chat_history_unavailable_at)
+  end
+
+  def schedule_follow_up(job, deadline)
+    raise ActiveJob::EnqueueError unless job.set(wait_until: deadline).perform_later(id)
   rescue StandardError => error
-    # The recurring purge and startup scrub also enforce conversation retention.
-    Rails.logger.error("Chat retention enqueue failed ride_post_id=#{id} error=#{error.class.name}")
+    # Recurring sweeps recheck all three deadlines.
+    Rails.logger.error("Ride follow-up failed ride_post_id=#{id} job=#{job.name} error=#{error.class.name}")
   end
 
   def should_schedule_route_alert?

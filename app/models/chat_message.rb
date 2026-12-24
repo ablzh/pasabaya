@@ -43,6 +43,8 @@ class ChatMessage < ApplicationRecord
                         target: "chat_messages_list",
                         partial: "chat_messages/chat_message",
                         locals: { chat_message: self }
+  rescue StandardError => error
+    Rails.logger.warn("Chat append failed message_id=#{id} error=#{error.class.name}")
   end
 
   def notify_participants
@@ -55,7 +57,11 @@ class ChatMessage < ApplicationRecord
 
       broadcast_toast_to(recipient)
       ChatReadState.broadcast_unread_count_for(recipient)
+    rescue StandardError => error
+      Rails.logger.warn("Chat update failed message_id=#{id} recipient_id=#{recipient.id} error=#{error.class.name}")
     end
+  rescue StandardError => error
+    Rails.logger.warn("Chat recipients unavailable message_id=#{id} error=#{error.class.name}")
   end
 
   def broadcast_toast_to(recipient)

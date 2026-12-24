@@ -2,6 +2,20 @@ require "test_helper"
 require "open3"
 
 class RidePostDispatchTest < ActiveSupport::TestCase
+  test "a failed trip audit or cutoff enqueue does not undo publication or the last seat" do
+    ride = ride_posts(:one).dup
+    with_stubbed_method(TripAuditJob, :set, ->(*) { raise IOError }) do
+      with_stubbed_method(BookingCutoffJob, :set, ->(*) { raise IOError }) do
+        ride.update!(seats: 1, remaining_seats: 1)
+        booking = Bookings::CreateService.call(ride_post: ride, passenger: users(:two))
+        Bookings::AcceptService.call(booking, actor: ride.user)
+        assert ride.reload.fulfilled?
+        assert booking.reload.accepted?
+        assert_equal 1, booking.notifications.where(event_name: "booking.accepted").count
+      end
+    end
+  end
+
   test "a false enqueue result is recorded for recovery" do
     with_stubbed_method(RouteAlertJob, :perform_later, false) do
       dispatch = ride_posts(:one).ride_post_dispatches.create!(operation: :route_alert)

@@ -10,6 +10,21 @@ class ChatMessagesControllerTest < ActionDispatch::IntegrationTest
     @booking = bookings(:one)
   end
 
+  test "a cable outage still returns the saved message directly" do
+    @booking.update_columns(status: :accepted)
+    sign_in_as(@passenger)
+    with_stubbed_method(Turbo::StreamsChannel, :broadcast_append_to, ->(*) { raise IOError }) do
+      with_stubbed_method(Turbo::StreamsChannel, :broadcast_refresh_to, ->(*) { raise IOError }) do
+        assert_difference "ChatMessage.count" do
+          post ride_post_chat_messages_url(@ride), params: { chat_message: { body: "Gate 3" } }, as: :turbo_stream
+        end
+        assert_response :success
+        assert_includes response.body, "Gate 3"
+        assert ChatReadState.mark_read!(user: @driver, ride_post: @ride, message_id: @ride.chat_messages.last.id)
+      end
+    end
+  end
+
   test "confirmed passenger can post chat message" do
     @booking.update_columns(status: Booking.statuses[:accepted])
     sign_in_as(@passenger)

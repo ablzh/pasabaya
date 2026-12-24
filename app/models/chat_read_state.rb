@@ -25,6 +25,8 @@ class ChatReadState < ApplicationRecord
         ActiveRecord.after_all_transactions_commit do
           broadcast_unread_count_for(reader)
           Turbo::StreamsChannel.broadcast_refresh_to([ reader, :chats ])
+        rescue StandardError => error
+          Rails.logger.warn("Chat read broadcast failed ride_post_id=#{ride.id} error=#{error.class.name}")
         end
       end
       changed.positive?
